@@ -5,7 +5,7 @@
 
 ## 상태와 진입 조건
 
-- 상태: `pending`
+- 상태: `pending` (현재 보류 — 별도 요청 또는 Phase 23–26 완료 후 재개)
 - 활성 phase: 없음
 - Phase 20 완료 후 시작한다.
 - 구현을 시작할 때 `docs/PROGRESS.md`에서 Phase 21만 `in_progress`로 변경한다.

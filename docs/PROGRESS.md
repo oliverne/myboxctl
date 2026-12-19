@@ -6,8 +6,8 @@
 ## 현재 상태
 
 - 마지막 완료 phase: `Phase 20 Recursive Upload Resume`
-- 활성 구현 phase: 없음; 다음 단계는 `Phase 21 stdin Upload`다
-- 다음 phase: `Phase 21 stdin Upload` (`pending`)
+- 활성 구현 phase: 없음 (미구현 Phase 21–22는 보류)
+- 다음 후보 phase: `Phase 23 Human Output Polish` ~ `Phase 26 Read-only Preflight` (모두 `pending`)
 - 전체 상태: `in_progress`
 - 배포: npm(Node 기반) 단독 배포를 사용한다. 현재 npm `latest`는 `v0.4.2`(AppleDouble `._` 제외
   보정 포함, commit `fdcdfc1`)이며, Phase 19–20 변경분은 `main`에 반영되어 있다. Phase 22에서
@@ -45,8 +45,12 @@
 | 18 Remote Rename & Move           | complete | probe·fake HTTP/CLI 회귀·live acceptance 통과; live root destination 미검증           | [`phases/18-remote-rename-move.md`](phases/18-remote-rename-move.md)                             |
 | 19 Automatic Failure Diagnostics  | complete | config opt-in, bounded buffer, retention과 Ubuntu/macOS/Windows CI matrix 통과        | [`phases/19-automatic-failure-diagnostics.md`](phases/19-automatic-failure-diagnostics.md)       |
 | 20 Recursive Upload Resume        | complete | checkpoint schema·lock·재개 orchestration과 CLI 구현; 로컬·3-OS CI·live resume 통과   | [`phases/20-recursive-upload-resume.md`](phases/20-recursive-upload-resume.md)                   |
-| 21 stdin Upload                   | pending  | unknown-size stdin의 secure temp spool과 기존 uploader 재사용 계획                    | [`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)                                         |
-| 22 Homebrew Tap                   | pending  | standalone 없는 npm tarball 기반 Node formula 계획                                    | [`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)                                         |
+| 21 stdin Upload                   | pending  | (보류) unknown-size stdin의 secure temp spool과 기존 uploader 재사용 계획             | [`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)                                         |
+| 22 Homebrew Tap                   | pending  | (보류) standalone 없는 npm tarball 기반 Node formula 계획                             | [`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)                                         |
+| 23 Human Output Polish            | pending  | 로컬 시간대(KST), `list` 정렬/색상, `GiB`/download 바 통일, checkpoint human 피드백   | [`phases/23-human-output-polish.md`](phases/23-human-output-polish.md)                           |
+| 24 Agent Error Contract           | pending  | 도메인 `error.code` 일관화, `MYBOX_JSON=1`, `CommandName`/계약 소소한 불일치 정리     | [`phases/24-agent-error-contract.md`](phases/24-agent-error-contract.md)                         |
+| 25 List Filtering & Sorting       | pending  | `list --type/--sort/--reverse/--limit` 및 `totalCount`/`truncated` 컨텍스트 제한 계획 | [`phases/25-list-filtering-and-sorting.md`](phases/25-list-filtering-and-sorting.md)             |
+| 26 Read-only Preflight            | pending  | `status [--json]` 인증·용량 점검 및 변경 명령 `--dry-run` 사전 검증 계획              | [`phases/26-preflight-status-and-dry-run.md`](phases/26-preflight-status-and-dry-run.md)         |
 
 ## 검증 경계
 
@@ -61,9 +65,8 @@
 
 ## 다음 작업
 
-1. Phase 21 stdin Upload를 `in_progress`로 시작한다: unknown-size stdin을 secure temp file에 spool한 뒤
-   단일 파일 업로드.
-2. Phase 22는 Phase 21 완료 뒤 순서대로 진행한다.
+1. 미구현 Phase 21–22는 보류한다.
+2. 사용자가 선택한 Phase 23–26 중 하나를 `in_progress`로 시작한다.
 
 ## 상태 변경 규칙
 

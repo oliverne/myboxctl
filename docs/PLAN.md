@@ -403,9 +403,11 @@ commit/push, tag push와 npm/GitHub publish의 기존 승인 경계는 유지한
 - 불확실한 in-flight mutation은 POST를 반복하지 않고 `api-unavailable`/`RESUME_UNCERTAIN`으로 중단
 - recursive download resume, 병렬 전송, tree rollback과 sync는 제외
 
-### Phase 21 — stdin Upload
+### Phase 21 — stdin Upload (보류)
 
 문서: [`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)
+
+현재 보류 상태이며, 별도 요청 또는 Phase 23–26 완료 후 재개한다.
 
 stdin의 unknown-size byte stream을 임시 regular file에 bounded-memory로 spool한 뒤 기존 upload core로
 단일 remote file에 전송한다.
@@ -417,9 +419,11 @@ stdin의 unknown-size byte stream을 임시 regular file에 bounded-memory로 sp
 - unknown-size direct upload, command 간 stdin resume와 built-in archive는 제외
 - `tar -czf - ... | myboxctl upload - ...`는 문서 recipe로만 제공
 
-### Phase 22 — Homebrew Tap
+### Phase 22 — Homebrew Tap (보류)
 
 문서: [`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)
+
+현재 보류 상태이며, 별도 요청 또는 Phase 23–26 완료 후 재개한다.
 
 standalone binary를 부활시키지 않고 npm registry tarball을 사용하는 Node 기반 personal tap을 제공한다.
 
@@ -429,10 +433,52 @@ standalone binary를 부활시키지 않고 npm registry tarball을 사용하는
 - 첫 formula 갱신과 tap commit/push는 수동 검토 및 별도 승인
 - Homebrew core, Scoop, Linux installer와 standalone bottle은 제외
 
+### Phase 23 — Human Output Polish
+
+문서: [`phases/23-human-output-polish.md`](phases/23-human-output-polish.md)
+
+`--json`의 `schemaVersion: 1` 계약을 깨지 않고 터미널 human 출력의 가독성과 일관성을 높인다.
+
+- `list`/`info` 수정 시각의 로컬 시간대(KST 등) 표시 및 `--tz`/`MYBOX_TIMEZONE`/`config.json` 지원
+- `list` 테이블 `SIZE` 우측 정렬, folder `/` 접미사, TTY/`NO_COLOR` 조건부 최소 ANSI 스타일
+- `formatBytes`(`GiB` 포함) 통합 및 `download` 진행률을 `upload` 프로그레스 바 포맷으로 통일
+- `--checkpoint`/`--resume` 실패·성공 시 human checkpoint 경로 및 skip 건수 표시
+
+### Phase 24 — Agent Error Contract & Ergonomics
+
+문서: [`phases/24-agent-error-contract.md`](phases/24-agent-error-contract.md)
+
+AI 에이전트가 영어 에러 문자열을 파싱하지 않고 안정적인 `error.code`로 분기하며 서브프로세스에서
+JSON 모드를 일관되게 사용하도록 개선한다.
+
+- `upload`, `download`, `mkdir`, `delete`, `config`의 주요 도메인 오류에 안정적인 `error.code` 부여
+- `MYBOX_JSON=1` 환경 변수로 서브프로세스 세션 전체 기본 `--json` 활성화
+- `CommandName`에 `rename`/`move` 포함 및 `commandFromArgv`/`cli-contract.md` 소소한 불일치 정리
+
+### Phase 25 — List Filtering, Sorting & Context Bounds
+
+문서: [`phases/25-list-filtering-and-sorting.md`](phases/25-list-filtering-and-sorting.md)
+
+대용량 폴더에서 사람이 원하는 파일을 빠르게 찾고 에이전트 컨텍스트 폭주를 방지한다.
+
+- `list`에 `--type <file|folder>`, `--sort <name|modified|size>`, `--reverse`, `--limit <n>` 추가
+- 옵션 미지정 시 기존 정렬·출력 호환 유지, JSON `data`에 `totalCount`/`truncated` 상시 additive 제공
+- 기존 paginated direct-child 조회 결과를 순수 함수로 결정적 처리
+
+### Phase 26 — Read-only Preflight (`status` & `--dry-run`)
+
+문서: [`phases/26-preflight-status-and-dry-run.md`](phases/26-preflight-status-and-dry-run.md)
+
+원격/로컬 mutation 전 인증·용량 상태와 변경 계획을 읽기 전용으로 사전 검증한다.
+
+- `status [--json]`으로 인증 유효성(PAT 비노출), 적용 요금제·rate limit, 스토리지(`quotaBytes`/`usedBytes`/`availableBytes`/`maxFileBytes`) 조회
+- `upload`, `download`, `delete`, `rename`, `move`에 `--dry-run` 추가(원격 mutation·`createDownloadUrl`·`runEnsureDir`·로컬 파일/checkpoint 생성 0회)
+
 ## 6. 전체 MVP 완료 조건
 
 이 절은 Phase 00–08에서 판정한 MVP 완료 기준을 기록한다. 이후 추가된 기능의 완료 조건은 각 후속
-phase 문서를 따른다. 현재 Phase 00–20이 완료되었으며, Phase 21–22는 아직 구현되지 않은 후속 계획이다.
+phase 문서를 따른다. 현재 Phase 00–20이 완료되었으며, Phase 21–22는 보류(`pending`), Phase 23–26은
+사람·에이전트 친화 개선 계획(`pending`)이다.
 
 다음 조건을 모두 충족해야 MVP를 완료할 수 있다.
 
