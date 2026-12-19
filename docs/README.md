@@ -17,7 +17,7 @@
 
 ### 실행 계획
 
-[`phases/`](phases/)에는 Luna가 순서대로 수행할 phase별 작업, 테스트, 완료 조건, handoff
+[`phases/`](phases/)에는 순서대로 수행할 phase별 작업, 테스트, 완료 조건, handoff
 요구사항이 있다. 작업 체크 여부는 phase 문서가 아니라 `PROGRESS.md`에서 관리한다.
 
 ### 설계 설명

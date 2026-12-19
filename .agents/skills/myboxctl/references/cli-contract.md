@@ -10,7 +10,7 @@
 - 성공 envelope: `{ "schemaVersion": 1, "ok": true, "command": string, "action": string, "data": object }`
 - 실패 envelope: `{ "schemaVersion": 1, "ok": false, "command": string, "error": { "kind": string,
 "message": string, "retryable": boolean, "code": string | null, "requestId": string | null,
-"retryAfterMs": number | null } }`
+"retryAfterMs": number | null }, "diagnosticLogPath"?: string, "resumeCheckpointPath"?: string }`
 - resource는 `resourceId`, `path`, `name`, `type`, `sizeBytes`, `modifiedAt`을 가진다. `type`은 `file` 또는
   `folder`, `sizeBytes`는 byte 단위, 알려지지 않은 값은 `null`이다.
 
@@ -51,6 +51,9 @@ file 또는 folder 하나를 반환한다. `/`는 root folder다. 부재는 exit
   conflict다. content hash는 비교하지 않는다. `--force`는 파일 overwrite를 강제한다.
 - local directory에는 `--recursive`가 필수다. 기존 remote tree와 병합하지 않고, folder upload와
   `--force`를 함께 쓸 수 없다.
+- `--checkpoint <file>`(신규 생성)과 `--resume <file>`(재개)은 `upload --recursive` 전용 상호 배타
+  옵션이다. 완료 entry 재검증 후 skip하며, `inFlight` 불확실 시 `RESUME_UNCERTAIN`(exit 6)으로
+  중단하고 실패 envelope에 `resumeCheckpointPath`를 남긴다. 성공 시 checkpoint를 삭제한다.
 
 ### `download <remote-path> [local-destination] [--recursive]`
 
@@ -65,6 +68,18 @@ file 또는 folder 하나를 반환한다. `/`는 root folder다. 부재는 exit
 
 file 또는 folder를 MYBOX 휴지통으로 이동한다. folder는 subtree 전체가 함께 이동한다. 부재는 기본 exit
 4이며 `--ignore-missing`일 때만 `action: "already-absent"`와 exit 0이다. `/` 삭제는 exit 2다.
+
+### `rename <remote-path> <new-name>`
+
+같은 parent 안에서 basename만 변경한다. `new-name`은 단일 component여야 하며 separator 포함 시
+`NAME_NOT_SINGLE_COMPONENT`, 빈 값/`.`/`..`/C0·DEL은 `NAME_INVALID`, 금지 문자는 `NON_PORTABLE_NAME`으로
+exit 2다. no-op은 `action: "unchanged"`다.
+
+### `move <remote-path> <destination-directory>`
+
+basename을 유지한 채 기존 folder로 이동한다(자기 자신·descendant 이동 거부). `rename`과 `move`는
+`resourceId`를 유지하며, destination 충돌 시 `NAME_CONFLICT`(exit 5), 응답 불확실 시 POST를 반복하지
+않고 `resourceId`로 reconcile해 확정 불가면 `MUTATION_UNCONFIRMED`(exit 6)를 반환한다.
 
 ## 재귀 전송
 
@@ -84,5 +99,6 @@ file 또는 folder를 MYBOX 휴지통으로 이동한다. folder는 subtree 전�
   credentials 파일은 mode `600`으로 보호한다.
 - 요금제: `MYBOX_PLAN`, 다음으로 `config.json`의 `plan`, 다음으로 보수적 기본값을 사용한다. 허용값은
   `30GB`, `80GB`, `180GB`, `330GB`, `2TB`, `5TB`, `10TB`, `20TB`다. 자동 감지하지 않는다.
-- PAT, Authorization header, upload/download URL과 query token은 출력하지 않는다. diagnostic log도
-  기존 파일을 덮어쓰지 않지만 로컬 경로가 포함될 수 있다.
+- PAT, Authorization header, upload/download URL과 query token은 출력하지 않는다. `--diagnostic-log`
+  또는 `config.json`의 `{"diagnostics":{"onError":true}}`(실패 시만 `$XDG_STATE_HOME/myboxctl/diagnostics/`에
+  최근 20개 저장, `diagnosticLogPath` 노출)는 기존 파일을 덮어쓰지 않지만 로컬 경로가 포함될 수 있다.

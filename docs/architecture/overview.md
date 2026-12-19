@@ -39,27 +39,46 @@ src/
 ├── cli.ts
 ├── runtime.ts
 ├── config.ts
+├── diagnostics.ts
+├── failure-diagnostics.ts
 ├── errors.ts
+├── human-ui.ts
+├── observability.ts
 ├── output.ts
+├── version.ts
+├── local/
+│   └── download-file.ts
 ├── mybox/
 │   ├── client.ts
 │   ├── contract.ts
+│   ├── download.ts
+│   ├── rate-limit.ts
 │   └── upload.ts
+├── release/
+│   └── notes.ts
 ├── remote/
-│   ├── path.ts
 │   ├── destination.ts
+│   ├── path.ts
 │   └── resolver.ts
 └── features/
-    ├── public-resource.ts
+    ├── delete.ts
+    ├── download-command.ts
+    ├── download.ts
+    ├── ensure-dir.ts
     ├── info.ts
     ├── list.ts
     ├── mkdir.ts
+    ├── move.ts
+    ├── public-resource.ts
+    ├── recursive-download.ts
+    ├── recursive-upload-checkpoint.ts
+    ├── recursive-upload.ts
+    ├── relocation.ts
+    ├── rename.ts
+    ├── tree-manifest.ts
+    ├── upload-checkpoint.ts
     ├── upload-command.ts
-    ├── ensure-dir.ts
     ├── upload.ts
-    ├── download-command.ts
-    ├── download.ts
-    ├── delete.ts
     └── put/
         ├── command.ts
         ├── decision.ts
@@ -86,7 +105,7 @@ API response DTO와 CLI JSON은 같은 타입이 아니다. CLI는 API 필드 �
 - exact resource 판정은 반환된 `path`, `parentPath`, `name`을 비교하여 수행한다.
 - 검색 결과의 첫 항목을 무조건 채택하지 않는다.
 
-resolver의 최종 알고리즘은 Phase 00 결과로 확정한다. 문서에 없는 `listChildren` endpoint를
+resolver의 알고리즘은 Phase 00 이후 확정된 계약을 따른다. 문서에 없는 `listChildren` endpoint를
 가정하지 않는다.
 
 ## 테스트 경계

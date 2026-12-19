@@ -1,6 +1,5 @@
 # myboxctl 구현 계획
 
-> 대상 구현 에이전트: GPT 5.6 Luna
 > 운영 환경: Ubuntu Server 24.04, macOS Latest, Windows 11
 > 런타임: Bun 1.4+, TypeScript, ESM
 > 주 호출자: 다양한 로컬 AI 에이전트
@@ -433,8 +432,7 @@ standalone binary를 부활시키지 않고 npm registry tarball을 사용하는
 ## 6. 전체 MVP 완료 조건
 
 이 절은 Phase 00–08에서 판정한 MVP 완료 기준을 기록한다. 이후 추가된 기능의 완료 조건은 각 후속
-phase 문서를 따른다. 현재 구현된 public CLI와 recursive transfer의 최종 경계는 Phase 15 문서이며,
-Phase 17–22는 아직 구현되지 않은 후속 계획이다.
+phase 문서를 따른다. 현재 Phase 00–20이 완료되었으며, Phase 21–22는 아직 구현되지 않은 후속 계획이다.
 
 다음 조건을 모두 충족해야 MVP를 완료할 수 있다.
 

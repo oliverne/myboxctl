@@ -53,6 +53,10 @@ myboxctl download '/agents/reports' './reports-copy' --recursive --json
 myboxctl upload './report.md' '/agents/report.md' --force --json
 myboxctl download '/agents/report.md' './report.md' --overwrite --json
 
+# 이름 변경·이동
+myboxctl rename '/agents/output/draft.md' 'final.md' --json
+myboxctl move '/agents/output/final.md' '/agents/archive/' --json
+
 # 휴지통으로 이동
 myboxctl delete '/agents/old-report.md' --json
 ```

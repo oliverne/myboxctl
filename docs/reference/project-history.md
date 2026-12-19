@@ -16,6 +16,10 @@
 | Phase 14    | canonical CLI surface, destination semantics와 versioned JSON contract 완료       | [`phases/14-cli-ux-and-agent-contract.md`](../phases/14-cli-ux-and-agent-contract.md), [`cli-contract.md`](cli-contract.md)                                                      |
 | Phase 15    | recursive folder transfer, partial failure, plan preset과 diagnostic log 완료     | [`phases/15-recursive-folder-transfer.md`](../phases/15-recursive-folder-transfer.md), [`architecture/reliability.md`](../architecture/reliability.md)                           |
 | Phase 16    | npm `NPM_TOKEN` 배포를 GitHub Actions OIDC Trusted Publishing으로 전환            | [`phases/16-npm-trusted-publishing.md`](../phases/16-npm-trusted-publishing.md), [`operations/npm-release.md`](../operations/npm-release.md)                                     |
+| Phase 17    | version별 release note 검증과 npm publish 후 GitHub Release 자동 생성             | [`phases/17-github-release-notes.md`](../phases/17-github-release-notes.md)                                                                                                      |
+| Phase 18    | server-side `rename` / `move` 명령과 ID 기반 reconcile 추가                       | [`phases/18-remote-rename-move.md`](../phases/18-remote-rename-move.md), [`mybox-api.md`](mybox-api.md)                                                                          |
+| Phase 19    | `diagnostics.onError` 기반 자동 실패 진단 JSONL 버퍼 및 20개 retention 구현       | [`phases/19-automatic-failure-diagnostics.md`](../phases/19-automatic-failure-diagnostics.md)                                                                                    |
+| Phase 20    | `--checkpoint` / `--resume` 기반 recursive upload 재개와 `RESUME_UNCERTAIN` 구현  | [`phases/20-recursive-upload-resume.md`](../phases/20-recursive-upload-resume.md), [`architecture/recursive-upload-resume.md`](../architecture/recursive-upload-resume.md)       |
 
 ## 주요 배포 전환
 
@@ -26,6 +30,9 @@
   추가 배포했다. tag와 workflow의 세부 증거는 Git history와 npm 운영 문서에서 확인한다.
 - `v0.3.2`에서 첫 OIDC Trusted Publishing과 registry/provenance 및 설치 smoke를 확인하고 기존 npm
   publish token과 GitHub `NPM_TOKEN` secret을 폐기했다 (2026-09-13 사용자 확인).
+- `v0.4.0`~`v0.4.2`는 OIDC Trusted Publishing과 `docs/releases/vX.Y.Z.md` 기반 GitHub Release 자동
+  생성으로 배포되었다 (`v0.4.0`: Phase 18, `v0.4.1`: rename 오류 코드 보강, `v0.4.2`: AppleDouble
+  `._` 자동 제외).
 
 ## 이력 원칙
 

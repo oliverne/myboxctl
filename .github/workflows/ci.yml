@@ -119,7 +119,7 @@ jobs:
         run: git diff --check
 
   local-transfer-contract:
-    name: Phase 15 local transfer contracts / ${{ matrix.os }}
+    name: Local transfer & launcher contracts / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:

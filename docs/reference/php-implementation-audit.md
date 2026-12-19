@@ -23,25 +23,25 @@ PHP 코드를 그대로 이식할 필요는 없다. 현재 `myboxctl`은 mutatio
 
 ## 근거 등급
 
-| 등급 | 근거 | 사용 방법 |
-| --- | --- | --- |
-| A | 공식 문서 또는 `myboxctl`의 재현 가능한 integration 관찰 | 현재 계약으로 사용 |
-| B | 비교 저장소의 코드와 날짜가 있는 live note | targeted probe 후보로만 사용 |
-| C | 소스 주석 또는 테스트 double의 가정 | 설계 아이디어로만 사용 |
+| 등급 | 근거                                                     | 사용 방법                    |
+| ---- | -------------------------------------------------------- | ---------------------------- |
+| A    | 공식 문서 또는 `myboxctl`의 재현 가능한 integration 관찰 | 현재 계약으로 사용           |
+| B    | 비교 저장소의 코드와 날짜가 있는 live note               | targeted probe 후보로만 사용 |
+| C    | 소스 주석 또는 테스트 double의 가정                      | 설계 아이디어로만 사용       |
 
 특히 Flysystem 구현의 “같은 이름의 file과 folder가 함께 존재할 수 있다”는 주석은 우리 API-09
 관찰과 모순된다. 이 가정은 도입하지 않는다.
 
 ## 도입 후보
 
-| 우선순위 | 후보 | 근거와 권장 조치 |
-| --- | --- | --- |
-| P0 | path component의 C0/DEL 거부 | 현재 parser는 NUL만 거부하고 multipart filename은 CR/LF를 제거하지 않는다. `U+0000–U+001F`, `U+007F`를 입력 단계에서 거부하고 parser/upload/CLI 테스트를 추가한다. |
-| P0 | delete reconcile 검증 | 외부 note는 trash된 resource가 ID detail로 계속 조회된다고 한다. 사실이면 현재 `getResource(id)` 기반 성공 판정이 응답 유실 뒤 오판할 수 있다. 원래 active path/parent listing과 동일 ID를 기준으로 확인하는 targeted probe를 먼저 수행한다. |
-| P1 | 이름 비교 규칙 검증 | NFC/NFD와 대소문자 변형을 unique prefix에서 측정한다. 확인될 때만 비교 전용 canonical key를 도입하고 서버에 보내는 원래 spelling은 보존한다. canonical collision은 conflict로 처리한다. |
-| P1 | resume identity 검증 | 외부 note의 Asia/Seoul literal, overwrite 시 offset 0, 중단 직후 423을 작은 bounded probe로 확인한다. 확인된 동작만 reservation identity와 operation-specific retry에 반영한다. |
-| P2 | command-scoped directory snapshot | search 호출과 read-after-write 비용을 줄이는지 benchmark한 뒤 도입한다. full pagination을 지키고 임의 5,000개 cap이나 장기 process cache는 두지 않는다. |
-| P2 | 허용 remote prefix | 여러 agent가 한 계정을 사용할 때 optional prefix confinement을 제공할 수 있다. 절대 경로와 JSON 계약은 유지하고 virtual root는 자동 도입하지 않는다. |
+| 우선순위 | 후보                              | 근거와 권장 조치                                                                                                                                                                                                                             |
+| -------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0       | path component의 C0/DEL 거부      | 현재 parser는 NUL만 거부하고 multipart filename은 CR/LF를 제거하지 않는다. `U+0000–U+001F`, `U+007F`를 입력 단계에서 거부하고 parser/upload/CLI 테스트를 추가한다.                                                                           |
+| P0       | delete reconcile 검증             | 외부 note는 trash된 resource가 ID detail로 계속 조회된다고 한다. 사실이면 현재 `getResource(id)` 기반 성공 판정이 응답 유실 뒤 오판할 수 있다. 원래 active path/parent listing과 동일 ID를 기준으로 확인하는 targeted probe를 먼저 수행한다. |
+| P1       | 이름 비교 규칙 검증               | NFC/NFD와 대소문자 변형을 unique prefix에서 측정한다. 확인될 때만 비교 전용 canonical key를 도입하고 서버에 보내는 원래 spelling은 보존한다. canonical collision은 conflict로 처리한다.                                                      |
+| P1       | resume identity 검증              | 외부 note의 Asia/Seoul literal, overwrite 시 offset 0, 중단 직후 423을 작은 bounded probe로 확인한다. 확인된 동작만 reservation identity와 operation-specific retry에 반영한다.                                                              |
+| P2       | command-scoped directory snapshot | search 호출과 read-after-write 비용을 줄이는지 benchmark한 뒤 도입한다. full pagination을 지키고 임의 5,000개 cap이나 장기 process cache는 두지 않는다.                                                                                      |
+| P2       | 허용 remote prefix                | 여러 agent가 한 계정을 사용할 때 optional prefix confinement을 제공할 수 있다. 절대 경로와 JSON 계약은 유지하고 virtual root는 자동 도입하지 않는다.                                                                                         |
 
 ### P0-1. 제어문자
 
@@ -101,14 +101,14 @@ local regular-file handle, 비밀정보 redaction 원칙보다 안전하지 않�
 
 ## 현재 설계가 더 강한 부분
 
-| 영역 | `myboxctl`의 유지할 설계 |
-| --- | --- |
-| retry | GET만 공통 retry하고 mutation은 operation-specific reconcile |
-| upload | 먼저 파일을 열고 같은 handle을 `fstat`, 전송 후 안정성을 재검사 |
-| download | sibling temp와 no-clobber/identity check 뒤 atomic commit |
-| 계약 | Zod runtime schema와 stable JSON error envelope |
-| 보안 | PAT, Authorization, signed upload/download URL redaction |
-| 삭제 | root 사전 거부와 resolve 당시 ID 고정 |
+| 영역     | `myboxctl`의 유지할 설계                                        |
+| -------- | --------------------------------------------------------------- |
+| retry    | GET만 공통 retry하고 mutation은 operation-specific reconcile    |
+| upload   | 먼저 파일을 열고 같은 handle을 `fstat`, 전송 후 안정성을 재검사 |
+| download | sibling temp와 no-clobber/identity check 뒤 atomic commit       |
+| 계약     | Zod runtime schema와 stable JSON error envelope                 |
+| 보안     | PAT, Authorization, signed upload/download URL redaction        |
+| 삭제     | root 사전 거부와 resolve 당시 ID 고정                           |
 
 ## 권장 후속 phase
 
