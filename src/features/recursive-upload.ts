@@ -56,7 +56,9 @@ export async function createExclusiveFolder(
 ): Promise<string> {
   const parsed = parseRemotePath(path);
   if (parsed.kind === "root")
-    throw new DomainError("invalid-arguments", "The remote root cannot be a transfer root.");
+    throw new DomainError("invalid-arguments", "The remote root cannot be a transfer root.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   const existing = await resolver.resolveForMutation(parsed);
   if (existing.kind === "found")
     throw new DomainError("conflict", `A remote resource already exists at ${path}.`);
@@ -118,6 +120,7 @@ export async function resolveRecursiveUploadRoot(
       throw new DomainError(
         "conflict",
         `The recursive upload destination is not a directory: ${destination.path.normalized}.`,
+        { code: "DESTINATION_NOT_DIRECTORY" },
       );
     }
     return `${destination.path.normalized}/${name}`;
@@ -127,6 +130,7 @@ export async function resolveRecursiveUploadRoot(
       throw new DomainError(
         "not-found",
         `The remote upload directory was not found: ${destination.path.normalized}.`,
+        { code: "DESTINATION_DIR_MISSING" },
       );
     }
     return `${destination.path.normalized}/${name}`;
@@ -199,11 +203,20 @@ export async function runRecursiveUpload(
         parentId = ensured.data.resourceId ?? undefined;
       } else {
         const parent = await dependencies.resolver.resolveCanonical(parentPath);
-        if (parent.kind !== "found" || parent.resource.type.toLowerCase() !== "folder")
+        if (parent.kind !== "found") {
           throw new DomainError(
             "not-found",
             `The remote parent directory was not found: ${parentPath}.`,
+            { code: "DESTINATION_DIR_MISSING" },
           );
+        }
+        if (parent.resource.type.toLowerCase() !== "folder") {
+          throw new DomainError(
+            "not-found",
+            `The remote parent directory was not found: ${parentPath}.`,
+            { code: "DESTINATION_NOT_DIRECTORY" },
+          );
+        }
         parentId = parent.resource.resourceId;
       }
     }

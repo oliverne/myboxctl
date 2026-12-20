@@ -26,7 +26,9 @@ export async function runRename(
 
   const target = parseRemotePath(remotePath);
   if (target.kind === "root") {
-    throw new DomainError("invalid-arguments", "The remote root cannot be renamed.");
+    throw new DomainError("invalid-arguments", "The remote root cannot be renamed.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   }
 
   const resolution = await dependencies.resolver.resolveForMutation(target);

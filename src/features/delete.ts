@@ -55,7 +55,9 @@ export async function runDelete(
 ): Promise<DeleteResult> {
   const target = parseRemotePath(remotePath);
   if (target.kind === "root") {
-    throw new DomainError("invalid-arguments", "The remote root cannot be deleted.");
+    throw new DomainError("invalid-arguments", "The remote root cannot be deleted.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   }
 
   const resolution = await dependencies.resolver.resolveForMutation(target);

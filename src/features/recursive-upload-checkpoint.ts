@@ -321,10 +321,18 @@ export async function runCheckpointedRecursiveUpload(
         parentId = ensured.data.resourceId ?? undefined;
       } else {
         const parent = await dependencies.resolver.resolveCanonical(parentPath);
-        if (parent.kind !== "found" || parent.resource.type.toLowerCase() !== "folder") {
+        if (parent.kind !== "found") {
           throw new DomainError(
             "not-found",
             `The remote parent directory was not found: ${parentPath}.`,
+            { code: "DESTINATION_DIR_MISSING" },
+          );
+        }
+        if (parent.resource.type.toLowerCase() !== "folder") {
+          throw new DomainError(
+            "not-found",
+            `The remote parent directory was not found: ${parentPath}.`,
+            { code: "DESTINATION_NOT_DIRECTORY" },
           );
         }
         parentId = parent.resource.resourceId;

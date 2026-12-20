@@ -64,7 +64,7 @@ myboxctl delete '/agents/old-report.md' --json
 
 ## 꼭 지킬 규칙
 
-- 자동화에서는 `--json`을 사용하고 exit code와 `ok`를 함께 확인한다.
+- 자동화에서는 `--json` 또는 `MYBOX_JSON=1`을 사용하고 exit code, `ok`, `error.code`를 함께 확인한다.
 - 원격 경로는 `/`로 시작해야 한다. 공백이 있는 경로는 한 인자로 전달한다.
 - `--force`, `--overwrite`, `delete`는 사용자가 해당 변경을 명시한 경우에만 실행한다.
 - 폴더 전송에는 `--recursive`가 필요하며 기존 destination tree와 병합하지 않는다.

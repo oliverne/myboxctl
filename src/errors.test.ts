@@ -72,4 +72,15 @@ describe("domain errors", () => {
     expect(serialized).not.toContain("stoken=hidden");
     expect(serialized).not.toContain("https://api.test");
   });
+
+  test("preserves kind and code from Error instances in normalizeError", () => {
+    const custom = Object.assign(new Error("missing pat"), {
+      kind: "invalid-arguments",
+      code: "PAT_MISSING",
+    });
+    const normalized = normalizeError(custom);
+    expect(normalized).toBeInstanceOf(DomainError);
+    expect(normalized.kind).toBe("invalid-arguments");
+    expect(normalized.code).toBe("PAT_MISSING");
+  });
 });

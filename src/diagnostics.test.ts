@@ -5,9 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  commandFromArgv,
   type DiagnosticFileIo,
   DiagnosticSession,
   parseDiagnosticBootstrap,
+  resolveJsonMode,
 } from "./diagnostics.ts";
 
 const temporaryDirectories: string[] = [];
@@ -187,5 +189,51 @@ describe("diagnostic log", () => {
       ["run-started", undefined],
       ["run-completed", 7],
     ]);
+  });
+
+  test("skips value-taking options in commandFromArgv and bootstrap", () => {
+    expect(
+      commandFromArgv([
+        "node",
+        "cli",
+        "--checkpoint",
+        "./cp.json",
+        "--tz",
+        "Asia/Seoul",
+        "--resume",
+        "./r.json",
+        "upload",
+        "./dir",
+      ]),
+    ).toBe("upload");
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "--checkpoint", "upload.json", "ls", "/docs"]),
+    ).toMatchObject({ command: "list", skip: false });
+  });
+
+  test("resolves MYBOX_JSON with CLI precedence and help/version exemption", () => {
+    expect(resolveJsonMode(["node", "cli", "list"], {})).toBe(false);
+    expect(resolveJsonMode(["node", "cli", "list"], { MYBOX_JSON: "1" })).toBe(true);
+    expect(resolveJsonMode(["node", "cli", "list"], { MYBOX_JSON: "true" })).toBe(true);
+    expect(resolveJsonMode(["node", "cli", "list"], { MYBOX_JSON: "0" })).toBe(false);
+    expect(resolveJsonMode(["node", "cli", "list"], { MYBOX_JSON: "false" })).toBe(false);
+    expect(resolveJsonMode(["node", "cli", "--json", "list"], { MYBOX_JSON: "0" })).toBe(true);
+    expect(() => resolveJsonMode(["node", "cli", "list"], { MYBOX_JSON: "yes" })).toThrow();
+
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "list"], { MYBOX_JSON: "1" }).options.json,
+    ).toBe(true);
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "--help"], { MYBOX_JSON: "invalid" }),
+    ).toMatchObject({ skip: true });
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "--version"], { MYBOX_JSON: "1" }),
+    ).toMatchObject({ skip: true });
+    expect(parseDiagnosticBootstrap(["node", "cli", "--bogus"], { MYBOX_JSON: "1" })).toMatchObject(
+      { skip: true, options: { json: true } },
+    );
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "--bogus"], { MYBOX_JSON: "1" }),
+    ).toMatchObject({ skip: true, options: { json: true } });
   });
 });

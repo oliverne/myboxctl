@@ -75,12 +75,21 @@ describe("JSON output", () => {
     );
   });
 
-  test("keeps config failures in the argument error category", () => {
+  test("keeps config failures in the argument error category with code", () => {
     const output = JSON.parse(renderFailure("config", new ConfigError("bad config")));
     expect(output).toMatchObject({
       ok: false,
       command: "config",
-      error: { kind: "invalid-arguments" },
+      error: { kind: "invalid-arguments", code: "CONFIG_INVALID" },
+    });
+
+    const patMissing = JSON.parse(
+      renderFailure("config", new ConfigError("missing pat", { code: "PAT_MISSING" })),
+    );
+    expect(patMissing).toMatchObject({
+      ok: false,
+      command: "config",
+      error: { kind: "invalid-arguments", code: "PAT_MISSING" },
     });
   });
 

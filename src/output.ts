@@ -8,7 +8,7 @@ import {
 } from "./errors.ts";
 
 export type CommandName =
-  "list" | "info" | "mkdir" | "upload" | "download" | "delete" | (string & {});
+  "list" | "info" | "mkdir" | "upload" | "download" | "delete" | "rename" | "move" | (string & {});
 
 export type CommandAction =
   | "listed"

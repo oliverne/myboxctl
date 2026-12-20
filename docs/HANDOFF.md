@@ -2,21 +2,22 @@
 
 ## 인수 목적
 
-Phase 00–20 및 **Phase 23**(Human Output Polish) 구현을 완료했다. 미구현 Phase 21–22는 보류했고,
-Phase 24–26은 `pi` (`opencode-go / claude-haiku-5-5`) 독립 리뷰 및 코드베이스 교차 검증 반영 후
-대기 중이다. 전체 phase 상태와 상세 검증 수치는 [`PROGRESS.md`](PROGRESS.md)가 소유한다.
+Phase 00–20 및 **Phase 23–24** 구현을 완료했다. 미구현 Phase 21–22는 보류했고, Phase 25–26은
+`pi` (`opencode-go / claude-haiku-5-5`) 독립 리뷰 및 코드베이스 교차 검증 반영 후 대기 중이다.
+전체 phase 상태와 상세 검증 수치는 [`PROGRESS.md`](PROGRESS.md)가 소유한다.
 
 ## 현재 상태
 
 - 작업 경로: `/Users/oliverne/Projects/myboxctl`
-- 작업 브랜치: `main` (직전 커밋 `e673bc7`, Phase 23 미커밋 변경 포함)
-- Phase 00–20, 23: `complete`
+- 작업 브랜치: `main` (`HEAD` `c78acf8` 기반 워킹 트리 변경, `origin/main` 대비 ahead 1 — `git push`
+  미실행)
+- Phase 00–20, 23–24: `complete`
 - Phase 21–22: `pending` (보류)
-- Phase 24–26: `pending` (구현 대기)
-- 현재 npm `latest`: `@oliverne/myboxctl@0.4.2` (Phase 19–20, 23 변경분은 미배포; OIDC
+- Phase 25–26: `pending` (구현 대기, 다음 작업: **Phase 25**)
+- 현재 npm `latest`: `@oliverne/myboxctl@0.4.2` (Phase 19–20, 23–24 변경분은 미배포; OIDC
   Trusted Publishing + GitHub Release 자동 생성 사용)
-- 최신 로컬 검증: `bun run format`, `bun run check` 369 pass / 58 skip(opt-in live/probe) / 0 fail,
-  `git diff --check` 통과
+- 최신 로컬 검증(Phase 24 완료 기준): `bun run format`, `bun run check` 377 pass / 58 skip(opt-in
+  live/probe) / 0 fail, `git diff --check` 통과
 
 ## 구현된 현재 계약
 
@@ -34,20 +35,19 @@ canonical command는 `list`(`ls`), `info`, `mkdir`, `upload`, `download`, `delet
 - Automatic failure diagnostics (`diagnostics.onError: true`): 실패 시에만 `$XDG_STATE_HOME/myboxctl/diagnostics/`
   (또는 `~/.local/state/myboxctl/diagnostics/`)에 sanitized JSONL(최근 20개) 저장, `diagnosticLogPath`
   노출(`--diagnostic-log` 우선).
+- Human output polish (Phase 23): `list`/`info` 로컬 시간대(`Asia/Seoul`→`KST`, `--tz`/`MYBOX_TIMEZONE`/`config.json` `timezone` 지원, `--json`은 UTC 유지), `list` 테이블 `SIZE` 우측 정렬·폴더 `/`·TTY `NO_COLOR` ANSI, `formatBytes`(공백·`GiB`)·`download` 프로그레스 바 통일, checkpoint 비재개/불확실 오류 분기 안내.
+- Agent error contract & ergonomics (Phase 24): `PAT_MISSING`/`CONFIG_INVALID`/`LOCAL_FILE_EXISTS`/`RECURSIVE_REQUIRED`/`DESTINATION_DIR_MISSING`/`DESTINATION_NOT_DIRECTORY`/`TARGET_IS_DIRECTORY`/`TARGET_IS_FILE`/`ROOT_OPERATION_FORBIDDEN` 도메인 `error.code` 일관화(`ConfigError`·`normalizeError` 보존 포함), `MYBOX_JSON=1` 단일 `resolveJsonMode`, `CommandName`/`commandFromArgv`/`parseDiagnosticBootstrap`/`cli-contract.md`·스킬 문서 정리.
 
 ## 계획된 후속 로드맵
 
-1. **Phase 24** ([`phases/24-agent-error-contract.md`](phases/24-agent-error-contract.md)): 도메인
-   `error.code` 일관화(`ConfigError`·`normalizeError` 보존 포함), `MYBOX_JSON=1` 단일 `resolveJsonMode`,
-   `CommandName`/`commandFromArgv`/`parseDiagnosticBootstrap`/`cli-contract.md` 정리.
-2. **Phase 25** ([`phases/25-list-filtering-and-sorting.md`](phases/25-list-filtering-and-sorting.md)):
+1. **Phase 25** ([`phases/25-list-filtering-and-sorting.md`](phases/25-list-filtering-and-sorting.md)):
    `list --type/--sort/--reverse/--limit`(folder 우선 유지, `null` 끝 배치), `totalCount`/`truncated`
    상시 additive 제공.
-3. **Phase 26** ([`phases/26-preflight-status-and-dry-run.md`](phases/26-preflight-status-and-dry-run.md)):
+2. **Phase 26** ([`phases/26-preflight-status-and-dry-run.md`](phases/26-preflight-status-and-dry-run.md)):
    `status [--json]`(`quotaBytes`/`usedBytes`/`availableBytes`/`maxFileBytes`) 및 `--dry-run`
    (`action: "planned"`, `createDownloadUrl`/`runEnsureDir` 0회, `--checkpoint`/`--resume` 조합 거부).
-4. _(보류)_ **Phase 21** ([`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)) / **Phase 22**
-   ([`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)): 별도 요청 또는 Phase 24–26 완료 후
+3. _(보류)_ **Phase 21** ([`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)) / **Phase 22**
+   ([`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)): 별도 요청 또는 Phase 25–26 완료 후
    재개.
 
 ## 검증과 안전 경계
@@ -76,5 +76,11 @@ bun install --frozen-lockfile
 bun run check
 ```
 
-다음 세션에서는 Phase 24–26 중 진행할 phase 하나를 정해 `docs/PROGRESS.md`에서 해당 phase만
-`in_progress`로 바꾼 뒤 시작한다(미지정 시 Phase 24부터 시작 여부 확인).
+다음 세션에서는 [`phases/25-list-filtering-and-sorting.md`](phases/25-list-filtering-and-sorting.md)를 기준으로
+`docs/PROGRESS.md`에서 Phase 25만 `in_progress`로 바꾼 뒤 구현·검증한다.
+
+### 다음 세션 재개 요청문
+
+```text
+docs/HANDOFF.md와 docs/PROGRESS.md, docs/phases/25-list-filtering-and-sorting.md를 읽고 Phase 25 구현을 시작해줘. docs/PROGRESS.md에서 Phase 25만 in_progress로 전환한 뒤 진행하고, 완료 후 bun run format, bun run check, git diff --check로 검증해줘. (git push 및 npm publish는 별도 승인 전 실행하지 마세요.)
+```

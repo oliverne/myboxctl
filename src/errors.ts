@@ -241,8 +241,12 @@ export function normalizeError(value: unknown): DomainError {
   if (value instanceof Error) {
     const possibleKind = (value as { kind?: unknown }).kind;
     if (typeof possibleKind === "string" && ERROR_KINDS.includes(possibleKind as ErrorKind)) {
+      const possibleCode = (value as { code?: unknown }).code;
       return new DomainError(possibleKind as ErrorKind, value.message, {
         cause: value,
+        ...(typeof possibleCode === "string" && possibleCode.length > 0
+          ? { code: possibleCode }
+          : {}),
       });
     }
 

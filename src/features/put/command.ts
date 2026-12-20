@@ -67,7 +67,9 @@ export async function runPut(
 ): Promise<PutResult> {
   const target = parseRemotePath(remotePath);
   if (target.kind === "root") {
-    throw new DomainError("invalid-arguments", "A file cannot be put at the remote root path.");
+    throw new DomainError("invalid-arguments", "A file cannot be put at the remote root path.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   }
 
   const local = await readLocalMetadata(localPath);

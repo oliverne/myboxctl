@@ -12,6 +12,10 @@
 - 로컬 경로는 사용자가 입력한 spelling 그대로 사용한다.
 - 모든 명령은 `--json`을 지원한다. `--json`은 stdout에 마지막 newline을 포함한 JSON document 하나만
   출력하고 stderr는 비운다.
+- `MYBOX_JSON` 환경 변수(`1` 또는 `true`)로 서브프로세스 세션 전체에서 기본 JSON 모드를 켤 수 있다.
+  우선순위는 `--json`(항상 JSON) → `MYBOX_JSON`(`1`/`true` → JSON, `0`/`false`/미설정 → human)이다.
+  `--help`, `-h`, `--version`, `-V`는 기존처럼 텍스트 출력을 유지한다. 그 외 잘못된 `MYBOX_JSON` 값은
+  `invalid-arguments`(exit 2, `CONFIG_INVALID`)로 실패한다.
 - `--json --verbose`를 사용하면 최종 envelope는 stdout에 하나, 안전한 progress/warning event JSONL은
   stderr에 출력한다. `--quiet`는 실행 event만 숨긴다. `--verbose`와 `--quiet`는 함께 쓸 수 없다.
 - PAT, `Authorization` header, upload/download URL과 query token은 어느 stream에도 출력하지 않는다.
@@ -94,8 +98,41 @@ type Resource = {
 
 `sizeBytes`는 byte 단위이며 folder와 API가 시간을 주지 않는 resource는 `null`이다. `type`은 항상
 소문자다. `action`은 명령별로 `list: listed`, `info: found`, `mkdir: created|existing`,
-`upload: uploaded|overwritten|skipped`, `download: downloaded`, `delete: deleted|already-absent`로
-고정한다.
+`upload: uploaded|overwritten|skipped`, `download: downloaded`, `delete: deleted|already-absent`,
+`rename: renamed|unchanged`, `move: moved|unchanged`로 고정한다.
+
+### 도메인 `error.code`
+
+MYBOX API 오류는 서버 응답 `code`를 전달하며, 로컬/도메인 오류는 아래 `UPPER_SNAKE_CASE` 코드를
+반환한다(미분류 오류는 `null`).
+
+| Code                           | 의미                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `PAT_MISSING`                  | `MYBOX_PAT` 또는 credentials 파일이 없거나 비어 있음                                                                        |
+| `CONFIG_INVALID`               | 설정 파일, 환경 변수(`MYBOX_JSON`/`MYBOX_PLAN`/`MYBOX_TIMEZONE` 등) 또는 `--tz` 값이 유효하지 않음                          |
+| `LOCAL_FILE_EXISTS`            | 덮어쓰기 옵션 없이 로컬 대상 파일/폴더가 이미 존재함                                                                        |
+| `RECURSIVE_REQUIRED`           | 폴더 `upload`/`download`에 `--recursive`가 누락됨                                                                           |
+| `DESTINATION_DIR_MISSING`      | 원격/로컬 destination 디렉터리 또는 parent가 존재하지 않음                                                                  |
+| `DESTINATION_NOT_DIRECTORY`    | 디렉터리로 지정된 destination 또는 parent가 파일/symlink임(일반 exit 5, 로컬 parent exit 7, recursive upload parent exit 4) |
+| `TARGET_IS_DIRECTORY`          | 파일 대상 위치 또는 `mkdir` 대상에 폴더가 이미 존재함                                                                       |
+| `TARGET_IS_FILE`               | 폴더 대상 위치에 파일이 이미 존재함                                                                                         |
+| `ROOT_OPERATION_FORBIDDEN`     | 루트 `/`에 대해 허용되지 않은 작업(`delete`/`rename`/`move`/`upload`/`download`)                                            |
+| `REMOTE_NEWER`                 | 원격 파일이 tolerance(2초)를 넘어 로컬보다 최신임                                                                           |
+| `REMOTE_TYPE_CONFLICT`         | `put` 대상 위치에 원격 폴더가 존재함                                                                                        |
+| `FILE_TOO_LARGE`               | 파일 크기가 `maxFileBytes`를 초과함                                                                                         |
+| `REMOTE_CHANGED`               | 전송 중 원격 파일/폴더가 변경됨                                                                                             |
+| `UNICODE_NAME_COLLISION`       | 같은 parent에 NFC 기준 동등한 이름의 복수 resource가 존재함                                                                 |
+| `PORTABLE_NAME_COLLISION`      | 재귀 전송 tree 내 NFC·소문자 기준 이름 충돌                                                                                 |
+| `NAME_NOT_SINGLE_COMPONENT`    | `rename`의 `new-name`에 경로 구분자가 포함됨                                                                                |
+| `NAME_INVALID`                 | `rename`의 `new-name`이 빈 값, `.`, `..` 또는 C0/DEL 포함                                                                   |
+| `NON_PORTABLE_NAME`            | 이름이 끝 공백/점, Windows 금지 문자 또는 예약 basename을 포함함                                                            |
+| `NAME_CONFLICT`                | `rename`/`move` 대상에 NFC 기준 동일 이름의 다른 resource 존재                                                              |
+| `MUTATION_UNCONFIRMED`         | `rename`/`move` POST 이후 `resourceId` 기반 reconcile로 확정 불가                                                           |
+| `FOLDER_CREATION_UNCERTAIN`    | 재귀 업로드 중 폴더 생성 결과를 확정할 수 없음                                                                              |
+| `DOWNLOAD_CONTENT_FAILED`      | signed download URL 본문 스트림 수신 실패                                                                                   |
+| `RATE_LIMIT_STATE_UNAVAILABLE` | 공유 rate limit 상태 파일 접근/잠금 실패                                                                                    |
+| `CHECKPOINT_*` / `RESUME_*`    | 재귀 업로드 checkpoint 생성·잠금·재개 검증·불확실성 오류                                                                    |
+| `API_RESPONSE_INVALID`         | MYBOX API 응답 스키마 또는 계약 불일치                                                                                      |
 
 ## 명령
 

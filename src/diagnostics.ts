@@ -24,7 +24,70 @@ const BOOLEAN_OPTIONS = new Set([
   "ignore-missing",
 ]);
 
-export function parseDiagnosticBootstrap(argv: readonly string[]): DiagnosticBootstrap {
+const VALUE_OPTIONS = new Set(["--diagnostic-log", "--tz", "--checkpoint", "--resume"]);
+const HELP_OR_VERSION_FLAGS = new Set(["--help", "-h", "--version", "-V"]);
+
+function isHelpOrVersion(argv: readonly string[]): boolean {
+  for (let index = 2; index < argv.length; index += 1) {
+    const argument = argv[index] ?? "";
+    if (argument === "--") break;
+    if (VALUE_OPTIONS.has(argument)) {
+      index += 1;
+      continue;
+    }
+    if (HELP_OR_VERSION_FLAGS.has(argument)) return true;
+  }
+  return false;
+}
+
+export function hasJsonFlag(argv: readonly string[]): boolean {
+  for (let index = 2; index < argv.length; index += 1) {
+    const argument = argv[index] ?? "";
+    if (argument === "--") break;
+    if (VALUE_OPTIONS.has(argument)) {
+      index += 1;
+      continue;
+    }
+    if (argument === "--json") return true;
+  }
+  return false;
+}
+
+export function resolveJsonMode(
+  argv: readonly string[],
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = env.MYBOX_JSON;
+  let envJson = false;
+  if (raw !== undefined) {
+    if (raw === "1" || raw === "true") envJson = true;
+    else if (raw === "0" || raw === "false") envJson = false;
+    else
+      throw new DomainError("invalid-arguments", "MYBOX_JSON must be one of: 1, true, 0, false.", {
+        code: "CONFIG_INVALID",
+      });
+  }
+  return hasJsonFlag(argv) ? true : envJson;
+}
+
+export function commandFromArgv(argv: readonly string[]): string {
+  for (let index = 2; index < argv.length; index += 1) {
+    const argument = argv[index] ?? "";
+    if (argument === "--") continue;
+    if (VALUE_OPTIONS.has(argument)) {
+      index += 1;
+      continue;
+    }
+    if (argument.startsWith("-")) continue;
+    return argument === "ls" ? "list" : argument;
+  }
+  return "myboxctl";
+}
+
+export function parseDiagnosticBootstrap(
+  argv: readonly string[],
+  env: Record<string, string | undefined> = process.env,
+): DiagnosticBootstrap {
   let path: string | undefined;
   const options: Record<string, boolean> = {};
   let command = "myboxctl";
@@ -35,8 +98,8 @@ export function parseDiagnosticBootstrap(argv: readonly string[]): DiagnosticBoo
       separator = true;
       continue;
     }
-    if (!separator && (argument === "--diagnostic-log" || argument === "--tz")) {
-      if (argument === "--tz") {
+    if (!separator && VALUE_OPTIONS.has(argument)) {
+      if (argument !== "--diagnostic-log") {
         index += 1;
         continue;
       }
@@ -66,10 +129,11 @@ export function parseDiagnosticBootstrap(argv: readonly string[]): DiagnosticBoo
     }
     if (command === "myboxctl") command = argument === "ls" ? "list" : argument;
   }
-  const skip =
-    argv.length === 2 ||
-    command === "myboxctl" ||
-    argv.some((value) => ["--help", "-h", "--version", "-V"].includes(value));
+  const skip = argv.length === 2 || command === "myboxctl" || isHelpOrVersion(argv);
+  const skipJsonEnv = argv.length === 2 || isHelpOrVersion(argv);
+  if (!skipJsonEnv && resolveJsonMode(argv, env)) {
+    options.json = true;
+  }
   return { ...(path === undefined ? {} : { path }), command, options, skip };
 }
 

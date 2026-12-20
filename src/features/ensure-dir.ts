@@ -39,6 +39,7 @@ export async function createFolderWithReconcile(
   resolver: RemoteResolver,
   path: ChildRemotePath,
   parentId: string | undefined,
+  fileConflictCode: "DESTINATION_NOT_DIRECTORY" | "TARGET_IS_FILE" = "TARGET_IS_FILE",
 ): Promise<{ resourceId: string; created: boolean }> {
   try {
     const created = await resolver.createFolder({
@@ -54,7 +55,9 @@ export async function createFolderWithReconcile(
     const resolved = await resolver.resolveForMutation(path, { poll: true });
     if (resolved.kind === "found") {
       if (resolved.resource.type.toLowerCase() !== "folder") {
-        throw new DomainError("conflict", `A file already exists at ${path.normalized}.`);
+        throw new DomainError("conflict", `A file already exists at ${path.normalized}.`, {
+          code: fileConflictCode,
+        });
       }
       return { resourceId: resolved.resource.resourceId, created: false };
     }
@@ -96,6 +99,8 @@ export async function runEnsureDir(
     const createdPaths: string[] = [];
     for (let index = 0; index < parsed.components.length; index += 1) {
       const currentPath = childPath(parsed.components, index + 1);
+      const fileConflictCode =
+        index < parsed.components.length - 1 ? "DESTINATION_NOT_DIRECTORY" : "TARGET_IS_FILE";
       const resolved =
         index === parsed.components.length - 1
           ? targetFolder
@@ -105,6 +110,7 @@ export async function runEnsureDir(
           throw new DomainError(
             "conflict",
             `A file cannot be used as a directory: ${currentPath.normalized}.`,
+            { code: fileConflictCode },
           );
         }
         parentId = resolved.resource.resourceId;
@@ -119,6 +125,7 @@ export async function runEnsureDir(
         throw new DomainError(
           "conflict",
           `A file cannot be used as a directory: ${currentPath.normalized}.`,
+          { code: fileConflictCode },
         );
       }
       if (file.kind === "root") {
@@ -129,7 +136,12 @@ export async function runEnsureDir(
       if (canonicalPath.kind === "root") {
         throw new DomainError("unexpected", "The canonical remote directory path was invalid.");
       }
-      const result = await createFolderWithReconcile(resolver, canonicalPath, parentId);
+      const result = await createFolderWithReconcile(
+        resolver,
+        canonicalPath,
+        parentId,
+        fileConflictCode,
+      );
       parentId = result.resourceId;
       if (result.created) {
         createdPaths.push(canonicalPath.normalized);
@@ -147,6 +159,8 @@ export async function runEnsureDir(
 
   for (let index = 0; index < parsed.components.length; index += 1) {
     const currentPath = childPath(parsed.components, index + 1);
+    const fileConflictCode =
+      index < parsed.components.length - 1 ? "DESTINATION_NOT_DIRECTORY" : "TARGET_IS_FILE";
     const resolved = await resolver.resolveForMutation(currentPath);
 
     if (resolved.kind === "found") {
@@ -154,6 +168,7 @@ export async function runEnsureDir(
         throw new DomainError(
           "conflict",
           `A file cannot be used as a directory: ${currentPath.normalized}.`,
+          { code: fileConflictCode },
         );
       }
       parentId = resolved.resource.resourceId;
@@ -167,7 +182,12 @@ export async function runEnsureDir(
     if (canonicalPath.kind === "root") {
       throw new DomainError("unexpected", "The canonical remote directory path was invalid.");
     }
-    const result = await createFolderWithReconcile(resolver, canonicalPath, parentId);
+    const result = await createFolderWithReconcile(
+      resolver,
+      canonicalPath,
+      parentId,
+      fileConflictCode,
+    );
     parentId = result.resourceId;
     if (result.created) {
       createdPaths.push(canonicalPath.normalized);

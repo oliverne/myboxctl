@@ -1,3 +1,4 @@
+import { resolveJsonMode } from "./diagnostics.ts";
 import { normalizeError } from "./errors.ts";
 import { formatBytes, styleError, styleWarning, supportsColor } from "./format.ts";
 import type { EventSink, ObservabilityEvent } from "./observability.ts";
@@ -171,13 +172,14 @@ function shouldRender(event: ObservabilityEvent, options: EventPresentationOptio
 
 export function createEventPresentation(options: EventPresentationOptions): EventPresentation {
   const env = options.env ?? (options.writer === undefined ? process.env : {});
+  const json = options.json ?? resolveJsonMode([], env);
   const baseWriter = options.writer ?? defaultWriter();
   const writer = {
     ...baseWriter,
     isTTY: baseWriter.isTTY && env.TERM !== "dumb",
   };
-  const useColor = options.json !== true && supportsColor(writer.isTTY, env);
-  const resolved = { ...options, writer };
+  const useColor = json !== true && supportsColor(writer.isTTY, env);
+  const resolved = { ...options, json, writer };
   let activeLine = false;
   const timer =
     options.timer ??

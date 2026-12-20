@@ -110,6 +110,7 @@ async function resolveParentId(
     throw new DomainError(
       "not-found",
       `The remote parent directory was not found: ${parent.normalized}.`,
+      { code: "DESTINATION_DIR_MISSING" },
     );
   }
   if (resolution.kind === "root") {
@@ -119,6 +120,7 @@ async function resolveParentId(
     throw new DomainError(
       "conflict",
       `The remote upload parent is not a directory: ${parent.normalized}.`,
+      { code: "DESTINATION_NOT_DIRECTORY" },
     );
   }
   return resolution.resource.resourceId;
@@ -244,6 +246,7 @@ export async function runUpload(
     throw new DomainError(
       "invalid-arguments",
       "A file cannot be uploaded to the remote root path.",
+      { code: "ROOT_OPERATION_FORBIDDEN" },
     );
   }
 
@@ -285,6 +288,7 @@ export async function runUpload(
       throw new DomainError(
         "conflict",
         `A remote directory already exists at ${target.normalized}.`,
+        { code: "TARGET_IS_DIRECTORY" },
       );
     }
     if (existing.kind === "found" && !options.overwrite) {

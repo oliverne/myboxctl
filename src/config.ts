@@ -45,10 +45,12 @@ export type RateLimitPreset = {
 
 export class ConfigError extends Error {
   readonly kind = "invalid-arguments" as const;
+  readonly code: string;
 
-  constructor(message: string, options?: { cause?: unknown }) {
+  constructor(message: string, options?: { cause?: unknown; code?: string }) {
     super(message, options);
     this.name = "ConfigError";
+    this.code = options?.code ?? "CONFIG_INVALID";
   }
 }
 
@@ -298,7 +300,9 @@ function credentialLines(contents: string): string {
 
   const token = lines[0]?.trim() ?? "";
   if (token.length === 0) {
-    throw new ConfigError("The credentials file contains an empty token.");
+    throw new ConfigError("The credentials file contains an empty token.", {
+      code: "PAT_MISSING",
+    });
   }
 
   return token;
@@ -316,7 +320,10 @@ async function readCredentialFile(
   } catch (error) {
     const code = error instanceof Error && "code" in error ? error.code : undefined;
     if (code === "ENOENT") {
-      throw new ConfigError("MYBOX_PAT or a credentials file is required.", { cause: error });
+      throw new ConfigError("MYBOX_PAT or a credentials file is required.", {
+        cause: error,
+        code: "PAT_MISSING",
+      });
     }
 
     throw new ConfigError("The MYBOX credentials file could not be read.", { cause: error });
@@ -348,7 +355,7 @@ export async function loadConfig(options: ConfigOptions = {}): Promise<AppConfig
   let pat: string;
   if (env.MYBOX_PAT !== undefined) {
     if (env.MYBOX_PAT.trim().length === 0) {
-      throw new ConfigError("MYBOX_PAT must not be empty.");
+      throw new ConfigError("MYBOX_PAT must not be empty.", { code: "PAT_MISSING" });
     }
     pat = env.MYBOX_PAT;
   } else {

@@ -29,7 +29,11 @@ function remoteBaseName(
   return (async () => {
     const parsed = parseRemotePath(remotePath);
     if (parsed.kind === "root") {
-      throw new DomainError("invalid-arguments", "The remote root cannot be downloaded as a file.");
+      throw new DomainError(
+        "invalid-arguments",
+        "The remote root cannot be downloaded as a file.",
+        { code: "ROOT_OPERATION_FORBIDDEN" },
+      );
     }
     const resolution = await resolveDownloadFile(remotePath, resolver, resolved);
     const name = basename(resolution.resource.name.replaceAll("\\", "/"));
@@ -45,8 +49,15 @@ async function isExistingDirectory(path: string): Promise<boolean> {
     const stats = await lstat(path);
     return stats.isDirectory() && !stats.isSymbolicLink();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+    const errnoCode = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (errnoCode === "ENOENT") {
       return false;
+    }
+    if (errnoCode === "ENOTDIR") {
+      throw new DomainError("local-file", "The local download parent is not a real directory.", {
+        cause: error,
+        code: "DESTINATION_NOT_DIRECTORY",
+      });
     }
     throw new DomainError("local-file", "The local download destination could not be inspected.", {
       cause: error,
@@ -78,6 +89,7 @@ export async function resolveDownloadDestination(
     throw new DomainError(
       "local-file",
       `The local download directory does not exist: ${localDestination}.`,
+      { code: "DESTINATION_DIR_MISSING" },
     );
   }
   return localDestination;
@@ -91,7 +103,9 @@ export async function runDownloadCommand(
 ): Promise<DownloadCommandResult> {
   const parsed = parseRemotePath(remotePath);
   if (parsed.kind === "root")
-    throw new DomainError("invalid-arguments", "The MYBOX root cannot be downloaded recursively.");
+    throw new DomainError("invalid-arguments", "The MYBOX root cannot be downloaded recursively.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   const initial = await dependencies.resolver.resolveCanonical(parsed);
   if (initial.kind === "absent")
     throw new DomainError("not-found", `The remote path was not found: ${parsed.normalized}.`);
@@ -102,6 +116,7 @@ export async function runDownloadCommand(
       throw new DomainError(
         "conflict",
         `The remote download path is a folder; use --recursive: ${parsed.normalized}.`,
+        { code: "RECURSIVE_REQUIRED" },
       );
     if (options.overwrite)
       throw new DomainError(

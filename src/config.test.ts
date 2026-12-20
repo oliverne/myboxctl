@@ -70,14 +70,26 @@ describe("loadConfig", () => {
   test("rejects missing, empty, multiline, and insecure credentials", async () => {
     await expect(
       loadConfig({ env: { XDG_CONFIG_HOME: await temporaryDirectory() }, platform: "linux" }),
-    ).rejects.toMatchObject({ kind: "invalid-arguments" });
+    ).rejects.toMatchObject({ kind: "invalid-arguments", code: "PAT_MISSING" });
 
     await expect(loadConfig({ env: { MYBOX_PAT: "" } })).rejects.toMatchObject({
       kind: "invalid-arguments",
+      code: "PAT_MISSING",
     });
 
     const directory = await temporaryDirectory();
     const credentialsPath = join(directory, "credentials");
+    await writeFile(credentialsPath, "\n", { mode: 0o600 });
+    await chmod(credentialsPath, 0o600);
+    await expect(
+      loadConfig({
+        env: {},
+        credentialsPath,
+        platform: "linux",
+        stat: statWithMode(0o600) as unknown as typeof stat,
+      }),
+    ).rejects.toMatchObject({ kind: "invalid-arguments", code: "PAT_MISSING" });
+
     await writeFile(credentialsPath, "first\nsecond\n", { mode: 0o600 });
     await chmod(credentialsPath, 0o600);
     await expect(
@@ -87,7 +99,7 @@ describe("loadConfig", () => {
         platform: "linux",
         stat: statWithMode(0o600) as unknown as typeof stat,
       }),
-    ).rejects.toMatchObject({ kind: "invalid-arguments" });
+    ).rejects.toMatchObject({ kind: "invalid-arguments", code: "CONFIG_INVALID" });
 
     await writeFile(credentialsPath, "token\n", { mode: 0o644 });
     await chmod(credentialsPath, 0o644);
@@ -98,7 +110,7 @@ describe("loadConfig", () => {
         platform: "linux",
         stat: statWithMode(0o644) as unknown as typeof stat,
       }),
-    ).rejects.toMatchObject({ kind: "invalid-arguments" });
+    ).rejects.toMatchObject({ kind: "invalid-arguments", code: "CONFIG_INVALID" });
   });
 
   test("validates timeout and base URL overrides", async () => {
@@ -112,11 +124,11 @@ describe("loadConfig", () => {
     for (const timeout of ["0", "-1", "1.5", "abc", "Infinity"]) {
       await expect(
         loadConfig({ env: { ...baseEnv, MYBOX_TIMEOUT_MS: timeout } }),
-      ).rejects.toBeInstanceOf(ConfigError);
+      ).rejects.toMatchObject({ kind: "invalid-arguments", code: "CONFIG_INVALID" });
     }
     await expect(
       loadConfig({ env: { ...baseEnv, MYBOX_BASE_URL: "ftp://example.test" } }),
-    ).rejects.toBeInstanceOf(ConfigError);
+    ).rejects.toMatchObject({ kind: "invalid-arguments", code: "CONFIG_INVALID" });
   });
 
   test("loads a plan from config and lets MYBOX_PLAN take precedence", async () => {

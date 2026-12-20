@@ -52,12 +52,14 @@ async function resolveDestination(
     throw new DomainError(
       "not-found",
       `The remote destination directory was not found: ${destination.normalized}.`,
+      { code: "DESTINATION_DIR_MISSING" },
     );
   }
   if (resourceType(resolution) !== "folder") {
     throw new DomainError(
       "conflict",
       `The remote destination is not a directory: ${destination.normalized}.`,
+      { code: "DESTINATION_NOT_DIRECTORY" },
     );
   }
   return { id: resolution.resource.resourceId, path: resolution.path.normalized };
@@ -70,7 +72,9 @@ export async function runMove(
 ): Promise<MoveResult> {
   const source = parseRemotePath(remotePath);
   if (source.kind === "root") {
-    throw invalidArgument("The remote root cannot be moved.");
+    throw new DomainError("invalid-arguments", "The remote root cannot be moved.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   }
 
   const destination = parseRemotePath(destinationDirectory);

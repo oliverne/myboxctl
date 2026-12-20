@@ -51,10 +51,28 @@ export async function prepareDownloadFile(
   try {
     parent = await lstat(parentPath);
   } catch (error) {
-    throw localFileError("The local download parent directory does not exist.", error);
+    const errnoCode = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (errnoCode === "ENOENT") {
+      throw new DomainError("local-file", "The local download parent directory does not exist.", {
+        cause: error,
+        retryable: false,
+        code: "DESTINATION_DIR_MISSING",
+      });
+    }
+    if (errnoCode === "ENOTDIR") {
+      throw new DomainError("local-file", "The local download parent is not a real directory.", {
+        cause: error,
+        retryable: false,
+        code: "DESTINATION_NOT_DIRECTORY",
+      });
+    }
+    throw localFileError("The local download parent directory could not be inspected.", error);
   }
   if (parent.isSymbolicLink() || !parent.isDirectory()) {
-    throw localFileError("The local download parent is not a real directory.");
+    throw new DomainError("local-file", "The local download parent is not a real directory.", {
+      retryable: false,
+      code: "DESTINATION_NOT_DIRECTORY",
+    });
   }
 
   const existing = await destinationStats(destinationPath);
@@ -62,7 +80,9 @@ export async function prepareDownloadFile(
     throw localFileError("The local download destination is not a regular file.");
   }
   if (existing !== undefined && !overwrite) {
-    throw new DomainError("conflict", "The local download destination already exists.");
+    throw new DomainError("conflict", "The local download destination already exists.", {
+      code: "LOCAL_FILE_EXISTS",
+    });
   }
 
   for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -99,6 +119,7 @@ export async function commitDownloadFile(file: PreparedDownloadFile): Promise<vo
         throw new DomainError(
           "conflict",
           "The local download destination was created concurrently.",
+          { code: "LOCAL_FILE_EXISTS" },
         );
       }
       throw localFileError("The downloaded file could not be committed.", error);

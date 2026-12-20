@@ -49,7 +49,9 @@ export async function resolveDownloadFile(
 ): Promise<FoundResolution> {
   const target = parseRemotePath(remotePath);
   if (target.kind === "root") {
-    throw new DomainError("invalid-arguments", "The remote root cannot be downloaded as a file.");
+    throw new DomainError("invalid-arguments", "The remote root cannot be downloaded as a file.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   }
 
   const resolution = resolved ?? (await resolver.resolveCanonical(target));
@@ -60,6 +62,7 @@ export async function resolveDownloadFile(
     throw new DomainError(
       "conflict",
       `The remote download path is not a file: ${target.normalized}.`,
+      { code: "TARGET_IS_DIRECTORY" },
     );
   }
   return resolution;
@@ -74,7 +77,9 @@ export async function runDownload(
 ): Promise<DownloadResult> {
   const target = parseRemotePath(remotePath);
   if (target.kind === "root") {
-    throw new DomainError("invalid-arguments", "The remote root cannot be downloaded as a file.");
+    throw new DomainError("invalid-arguments", "The remote root cannot be downloaded as a file.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   }
 
   const resolution = await resolveDownloadFile(remotePath, dependencies.resolver, resolved);
@@ -84,6 +89,7 @@ export async function runDownload(
     throw new DomainError(
       "conflict",
       `The remote download path is not a file: ${target.normalized}.`,
+      { code: "TARGET_IS_DIRECTORY" },
     );
   }
   if (

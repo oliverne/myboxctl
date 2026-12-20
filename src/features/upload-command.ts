@@ -65,6 +65,7 @@ export async function resolveUploadDestination(
       throw new DomainError(
         "conflict",
         `The upload destination is a file, not a directory: ${destination.path.normalized}.`,
+        { code: "DESTINATION_NOT_DIRECTORY" },
       );
     }
     return canonicalRemotePath(destination.path).normalized;
@@ -75,6 +76,7 @@ export async function resolveUploadDestination(
       throw new DomainError(
         "not-found",
         `The remote upload directory was not found: ${destination.path.normalized}.`,
+        { code: "DESTINATION_DIR_MISSING" },
       );
     }
     await runEnsureDir(destination.path.normalized, dependencies.resolver);
@@ -105,7 +107,9 @@ export async function runUploadCommand(
       throw new DomainError("invalid-arguments", "--checkpoint and --resume cannot be combined.");
     }
     if (!options.recursive)
-      throw new DomainError("invalid-arguments", "A directory upload requires --recursive.");
+      throw new DomainError("invalid-arguments", "A directory upload requires --recursive.", {
+        code: "RECURSIVE_REQUIRED",
+      });
     return runRecursiveUpload(localPath, remoteDestination, options, dependencies);
   }
   if (options.checkpoint !== undefined || options.resume !== undefined) {

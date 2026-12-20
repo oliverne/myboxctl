@@ -66,11 +66,14 @@ async function destinationFor(name: string, destination: string | undefined): Pr
     );
   if (current?.isDirectory()) return join(destination, name);
   if (current !== undefined)
-    throw new DomainError("conflict", `The local destination already exists: ${destination}.`);
+    throw new DomainError("conflict", `The local destination already exists: ${destination}.`, {
+      code: "LOCAL_FILE_EXISTS",
+    });
   if (destination.endsWith("/") || destination.endsWith("\\"))
     throw new DomainError(
       "local-file",
       `The local download directory does not exist: ${destination}.`,
+      { code: "DESTINATION_DIR_MISSING" },
     );
   return destination;
 }
@@ -82,6 +85,7 @@ async function createLocalDirectory(path: string): Promise<void> {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") {
       throw new DomainError("conflict", `The local destination already exists: ${path}.`, {
         cause: error,
+        code: "LOCAL_FILE_EXISTS",
       });
     }
     throw new DomainError(
@@ -102,9 +106,13 @@ export async function runRecursiveDownload(
 ): Promise<RecursiveDownloadResult> {
   const parsed = parseRemotePath(remotePath);
   if (parsed.kind === "root")
-    throw new DomainError("invalid-arguments", "The MYBOX root cannot be downloaded recursively.");
+    throw new DomainError("invalid-arguments", "The MYBOX root cannot be downloaded recursively.", {
+      code: "ROOT_OPERATION_FORBIDDEN",
+    });
   if (root.resource.type.toLowerCase() !== "folder")
-    throw new DomainError("conflict", "Recursive download requires a remote folder.");
+    throw new DomainError("conflict", "Recursive download requires a remote folder.", {
+      code: "TARGET_IS_FILE",
+    });
   assertPortableName(root.resource.name);
   const manifest = await buildRemoteTreeManifest(parsed.normalized, root, dependencies.resolver);
   const localRoot = await destinationFor(
@@ -143,17 +151,22 @@ export async function runRecursiveDownload(
   });
   try {
     if (await inspect(localRoot))
-      throw new DomainError("conflict", `The local destination already exists: ${localRoot}.`);
+      throw new DomainError("conflict", `The local destination already exists: ${localRoot}.`, {
+        code: "LOCAL_FILE_EXISTS",
+      });
     const parentPath = dirname(localRoot);
     const inspectedParent = await inspect(parentPath);
-    if (
-      inspectedParent === undefined ||
-      !inspectedParent.isDirectory() ||
-      inspectedParent.isSymbolicLink()
-    )
+    if (inspectedParent === undefined)
       throw new DomainError(
         "local-file",
         "The local download destination parent must be an existing real directory.",
+        { code: "DESTINATION_DIR_MISSING" },
+      );
+    if (!inspectedParent.isDirectory() || inspectedParent.isSymbolicLink())
+      throw new DomainError(
+        "local-file",
+        "The local download destination parent must be an existing real directory.",
+        { code: "DESTINATION_NOT_DIRECTORY" },
       );
     const parentReal = await realpath(parentPath);
     await createLocalDirectory(localRoot);

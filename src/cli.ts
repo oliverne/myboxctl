@@ -5,9 +5,12 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Command, CommanderError, Option } from "commander";
 import {
+  commandFromArgv,
   type DiagnosticBootstrap,
   DiagnosticSession,
+  hasJsonFlag,
   parseDiagnosticBootstrap,
+  resolveJsonMode,
 } from "./diagnostics.ts";
 import { DomainError, normalizeError, redactSensitiveText } from "./errors.ts";
 import {
@@ -328,12 +331,16 @@ function addContractHelp(command: Command, text: string): Command {
   return command.addHelpText("after", `\n${text.trim()}\n`);
 }
 
-function mergedOptions<T extends OutputOptions & { tz?: string }>(program: Command, options: T): T {
+function mergedOptions<T extends OutputOptions & { tz?: string }>(
+  program: Command,
+  options: T,
+  env: Record<string, string | undefined> = process.env,
+): T {
   const root = program.opts<OutputOptions>();
+  const cliJson = options.json ?? root.json;
+  const json = resolveJsonMode(cliJson === true ? ["node", "myboxctl", "--json"] : [], env);
   const merged = {
-    ...(root.json === undefined && options.json === undefined
-      ? {}
-      : { json: options.json ?? root.json }),
+    ...(json ? { json: true } : {}),
     ...(root.verbose === undefined && options.verbose === undefined
       ? {}
       : { verbose: options.verbose ?? root.verbose }),
@@ -349,7 +356,9 @@ function mergedOptions<T extends OutputOptions & { tz?: string }>(program: Comma
     );
   }
   if (merged.tz !== undefined && !isValidTimeZone(merged.tz)) {
-    throw new DomainError("invalid-arguments", `Invalid timezone: ${merged.tz}.`);
+    throw new DomainError("invalid-arguments", `Invalid timezone: ${merged.tz}.`, {
+      code: "CONFIG_INVALID",
+    });
   }
   return merged;
 }
@@ -387,6 +396,7 @@ export function createProgram(
   runtimeFactory: RuntimeFactory = defaultRuntimeFactory,
   observer?: ResultObserver,
   diagnosticSink?: import("./observability.ts").EventSink,
+  env: Record<string, string | undefined> = process.env,
 ): Command {
   const program = new Command()
     .exitOverride()
@@ -409,7 +419,7 @@ export function createProgram(
         .argument("[remote-path]", "Absolute remote path", "/")
         .option("--tz <timezone>", "Timezone for human-readable timestamps (IANA name or UTC)")
         .action(async (remotePath: string, options: ReadCommandOptions) => {
-          const effective = mergedOptions(program, options);
+          const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
             runtimeFactory,
             "list",
@@ -443,7 +453,7 @@ export function createProgram(
         .argument("<remote-path>", "Absolute remote path")
         .option("--tz <timezone>", "Timezone for human-readable timestamps (IANA name or UTC)")
         .action(async (remotePath: string, options: ReadCommandOptions) => {
-          const effective = mergedOptions(program, options);
+          const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
             runtimeFactory,
             "info",
@@ -477,7 +487,7 @@ export function createProgram(
         .argument("<remote-directory>", "Absolute remote directory path")
         .option("-p, --parents", "Create missing parent directories and succeed if existing")
         .action(async (remotePath: string, options: MkdirCommandOptions) => {
-          const effective = mergedOptions(program, options);
+          const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
             runtimeFactory,
             "mkdir",
@@ -518,7 +528,7 @@ export function createProgram(
             remoteDestination: string | undefined,
             options: UploadCommandOptions,
           ) => {
-            const effective = mergedOptions(program, options);
+            const effective = mergedOptions(program, options, env);
             const runtime = await runtimeForCommand(
               runtimeFactory,
               "upload",
@@ -568,7 +578,7 @@ export function createProgram(
             localDestination: string | undefined,
             options: DownloadCommandOptions,
           ) => {
-            const effective = mergedOptions(program, options);
+            const effective = mergedOptions(program, options, env);
             const runtime = await runtimeForCommand(
               runtimeFactory,
               "download",
@@ -608,7 +618,7 @@ export function createProgram(
         .argument("<remote-path>", "Absolute remote path")
         .option("--ignore-missing", "Succeed when the remote path is already absent")
         .action(async (remotePath: string, options: DeleteCommandOptions) => {
-          const effective = mergedOptions(program, options);
+          const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
             runtimeFactory,
             "delete",
@@ -639,7 +649,7 @@ export function createProgram(
         .argument("<remote-path>", "Absolute remote path")
         .argument("<new-name>", "New single path component")
         .action(async (remotePath: string, newName: string, options: OutputOptions) => {
-          const effective = mergedOptions(program, options);
+          const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
             runtimeFactory,
             "rename",
@@ -670,7 +680,7 @@ export function createProgram(
         .argument("<destination-directory>", "Existing absolute remote directory, or /")
         .action(
           async (remotePath: string, destinationDirectory: string, options: OutputOptions) => {
-            const effective = mergedOptions(program, options);
+            const effective = mergedOptions(program, options, env);
             const runtime = await runtimeForCommand(
               runtimeFactory,
               "move",
@@ -696,19 +706,6 @@ export function createProgram(
   return program;
 }
 
-function commandFromArgv(argv: readonly string[]): string {
-  for (let index = 2; index < argv.length; index += 1) {
-    const argument = argv[index] ?? "";
-    if (argument === "--diagnostic-log" || argument === "--tz") {
-      index += 1;
-      continue;
-    }
-    if (argument.startsWith("-")) continue;
-    return argument === "ls" ? "list" : argument;
-  }
-  return "myboxctl";
-}
-
 const NON_RESUMABLE_CHECKPOINT_CODES = new Set([
   "CHECKPOINT_EXISTS",
   "CHECKPOINT_LOCKED",
@@ -721,10 +718,6 @@ const NON_RESUMABLE_CHECKPOINT_CODES = new Set([
   "RESUME_REMOTE_UNEXPECTED",
   "RESUME_ROOT_MISSING",
 ]);
-
-function wantsJson(argv: readonly string[]): boolean {
-  return argv.includes("--json");
-}
 
 function optionValue(argv: readonly string[], name: string): string | undefined {
   for (let index = 2; index < argv.length; index += 1) {
@@ -756,21 +749,31 @@ async function existingCheckpointPath(argv: readonly string[]): Promise<string |
 export async function runCli(
   argv: readonly string[] = process.argv,
   runtimeFactory: RuntimeFactory = defaultRuntimeFactory,
+  env: Record<string, string | undefined> = process.env,
 ): Promise<number> {
   let bootstrap: DiagnosticBootstrap;
   try {
-    bootstrap = parseDiagnosticBootstrap(argv);
+    bootstrap = parseDiagnosticBootstrap(argv, env);
   } catch (error) {
     const command = commandFromArgv(argv);
-    if (wantsJson(argv)) writeFailure(command, error);
+    let json = hasJsonFlag(argv);
+    if (!json) {
+      try {
+        json = resolveJsonMode(argv, env);
+      } catch {
+        json = false;
+      }
+    }
+    if (json) writeFailure(command, error);
     else createEventPresentation({ command, json: false }).writeHumanFailure(error);
     return exitCodeForError(error);
   }
+  const json = bootstrap.options.json === true;
   let diagnostics: DiagnosticSession | undefined;
   try {
     diagnostics = DiagnosticSession.open(bootstrap);
   } catch (error) {
-    if (wantsJson(argv)) writeFailure(bootstrap.command, error);
+    if (json) writeFailure(bootstrap.command, error);
     else
       createEventPresentation({ command: bootstrap.command, json: false }).writeHumanFailure(error);
     return exitCodeForError(error);
@@ -779,7 +782,7 @@ export async function runCli(
     bootstrap.path === undefined && !bootstrap.skip
       ? new AutomaticDiagnosticBuffer({
           command: bootstrap.command,
-          json: bootstrap.options.json === true,
+          json,
           options: bootstrap.options,
         })
       : undefined;
@@ -796,6 +799,7 @@ export async function runCli(
       automatic?.discard();
     },
     diagnostics?.sink ?? automatic?.sink,
+    env,
   );
   if (argv.length === 2) {
     program.outputHelp();
@@ -827,9 +831,9 @@ export async function runCli(
       const path = persistFailureDiagnosticLog(
         automatic.failureRecords(exitCode, baseResult, cause),
         {
-          directory: defaultDiagnosticsDirectory(),
+          directory: defaultDiagnosticsDirectory(env),
           command,
-          json: wantsJson(argv),
+          json,
         },
       );
       if (path !== undefined) result = { ...baseResult, diagnosticLogPath: path };
@@ -840,12 +844,12 @@ export async function runCli(
         result = { ...result, resumeCheckpointPath };
       }
     }
-    if (wantsJson(argv)) {
+    if (json) {
       writeJson(result);
     } else {
       createEventPresentation({
         command,
-        json: wantsJson(argv),
+        json: false,
         quiet: argv.includes("--quiet"),
         verbose: argv.includes("--verbose"),
       }).writeHumanFailure(cliError);

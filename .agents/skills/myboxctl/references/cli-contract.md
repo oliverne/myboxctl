@@ -5,7 +5,9 @@
 
 ## 공통 출력
 
-- `--json`: stdout에 마지막 newline을 포함한 JSON document 하나를 출력하고 stderr는 비운다.
+- `--json` (또는 `MYBOX_JSON=1`): stdout에 마지막 newline을 포함한 JSON document 하나를 출력하고
+  stderr는 비운다. `--json`이 환경 변수보다 우선하며 `--help`/`--version`은 텍스트 출력을 유지한다.
+  잘못된 `MYBOX_JSON` 값은 `CONFIG_INVALID`(exit 2)로 실패한다.
 - `--json --verbose`: 최종 envelope는 stdout에 하나, progress/warning event는 stderr JSONL로 출력한다.
 - 성공 envelope: `{ "schemaVersion": 1, "ok": true, "command": string, "action": string, "data": object }`
 - 실패 envelope: `{ "schemaVersion": 1, "ok": false, "command": string, "error": { "kind": string,
@@ -13,6 +15,10 @@
 "retryAfterMs": number | null }, "diagnosticLogPath"?: string, "resumeCheckpointPath"?: string }`
 - resource는 `resourceId`, `path`, `name`, `type`, `sizeBytes`, `modifiedAt`을 가진다. `type`은 `file` 또는
   `folder`, `sizeBytes`는 byte 단위, 알려지지 않은 값은 `null`이다.
+- 도메인 `error.code`(일부): `PAT_MISSING`, `CONFIG_INVALID`, `LOCAL_FILE_EXISTS`, `RECURSIVE_REQUIRED`,
+  `DESTINATION_DIR_MISSING`, `DESTINATION_NOT_DIRECTORY`, `TARGET_IS_DIRECTORY`, `TARGET_IS_FILE`,
+  `ROOT_OPERATION_FORBIDDEN`, `REMOTE_NEWER`, `REMOTE_TYPE_CONFLICT`, `FILE_TOO_LARGE`,
+  `REMOTE_CHANGED`, `NAME_CONFLICT`, `MUTATION_UNCONFIRMED`, `CHECKPOINT_*`, `RESUME_*`.
 
 | Exit | 의미                                                |
 | ---: | --------------------------------------------------- |

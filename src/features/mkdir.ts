@@ -20,7 +20,9 @@ export async function runMkdir(
     if (options.parents) {
       return { action: "existing", data: { path: "/", resourceId: null, createdPaths: [] } };
     }
-    throw new DomainError("conflict", "The remote directory already exists: /.");
+    throw new DomainError("conflict", "The remote directory already exists: /.", {
+      code: "TARGET_IS_DIRECTORY",
+    });
   }
 
   if (options.parents) {
@@ -35,6 +37,7 @@ export async function runMkdir(
       throw new DomainError(
         "not-found",
         `The remote parent directory was not found: ${parent.normalized}.`,
+        { code: "DESTINATION_DIR_MISSING" },
       );
     }
     if (
@@ -44,6 +47,7 @@ export async function runMkdir(
       throw new DomainError(
         "conflict",
         `The remote parent is not a directory: ${parent.normalized}.`,
+        { code: "DESTINATION_NOT_DIRECTORY" },
       );
     }
     if (parentResolution.kind === "found") {
@@ -57,7 +61,16 @@ export async function runMkdir(
   }
   const existing = await resolver.resolveForMutation(parsed);
   if (existing.kind === "found") {
-    throw new DomainError("conflict", `The remote directory already exists: ${parsed.normalized}.`);
+    throw new DomainError(
+      "conflict",
+      `The remote directory already exists: ${parsed.normalized}.`,
+      {
+        code:
+          existing.resource.type.toLowerCase() === "folder"
+            ? "TARGET_IS_DIRECTORY"
+            : "TARGET_IS_FILE",
+      },
+    );
   }
   if (existing.kind === "root") {
     throw new DomainError("unexpected", "The mkdir target resolution was invalid.");
