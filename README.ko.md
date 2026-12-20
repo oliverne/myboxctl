@@ -58,6 +58,8 @@ myboxctl delete /agents/output/report.md
   `--resume <file>`로 재개할 수 있습니다.
 - `delete`는 대상을 MYBOX 휴지통으로 이동합니다. 루트·암호 폴더·공유 받은 폴더는 지원하지 않습니다.
 - `rename`과 `move`는 `resourceId`를 유지하며 대상에 이름이 충돌하면 변경 전에 중단합니다.
+- 사람용 `list`/`info` 수정 시각은 로컬 시간대를 사용하며(`--tz`, `MYBOX_TIMEZONE`, `config.json`
+  `timezone`으로 재정의 가능), `--json`은 항상 UTC ISO 8601을 반환합니다.
 
 ## 자동화 및 에이전트
 

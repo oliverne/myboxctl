@@ -59,6 +59,8 @@ myboxctl delete /agents/output/report.md
 - `delete` moves resources to the MYBOX trash. Root, encrypted folders, and shared-with-me folders
   are not supported.
 - `rename` and `move` keep the resource ID and abort before mutating on name collisions.
+- Human `list`/`info` timestamps use local time (override with `--tz`, `MYBOX_TIMEZONE`, or
+  `config.json` `timezone`); `--json` always returns UTC ISO 8601.
 
 ## Automation & Agent Skill
 

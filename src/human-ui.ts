@@ -1,4 +1,5 @@
 import { normalizeError } from "./errors.ts";
+import { formatBytes, styleError, styleWarning, supportsColor } from "./format.ts";
 import type { EventSink, ObservabilityEvent } from "./observability.ts";
 import { renderJson, sanitizeForOutput } from "./output.ts";
 
@@ -44,31 +45,64 @@ function formatDuration(ms: number): string {
   return `${Math.ceil(ms / 1_000)}s`;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1_024) {
-    return `${bytes}B`;
+type TransferProgressData = {
+  transferredBytes: number;
+  totalBytes: number;
+  percent: number;
+  elapsedMs: number;
+};
+
+function formatTransferProgress(
+  label: string,
+  data: TransferProgressData,
+  columns: number,
+  verbose: boolean,
+): string {
+  const percent = `${Math.floor(data.percent)}%`;
+  const bytes = `${formatBytes(data.transferredBytes)}/${formatBytes(data.totalBytes)}`;
+  if (columns < 48) {
+    return `${label} ${percent} ${bytes}`;
   }
-  if (bytes < 1_024 * 1_024) {
-    return `${(bytes / 1_024).toFixed(1)}KiB`;
-  }
-  return `${(bytes / (1_024 * 1_024)).toFixed(1)}MiB`;
+  const usable = Math.max(8, Math.min(24, columns - 42));
+  const complete = Math.min(usable, Math.round((usable * data.percent) / 100));
+  const bar = `${"#".repeat(complete)}${"-".repeat(usable - complete)}`;
+  const bytesPerSecond = data.elapsedMs > 0 ? data.transferredBytes / (data.elapsedMs / 1_000) : 0;
+  const speed =
+    verbose && bytesPerSecond > 0 ? ` ${formatBytes(Math.round(bytesPerSecond))}/s` : "";
+  const eta =
+    verbose && bytesPerSecond > 0 && data.transferredBytes < data.totalBytes
+      ? ` ETA ${formatDuration(((data.totalBytes - data.transferredBytes) / bytesPerSecond) * 1_000)}`
+      : "";
+  return `${label} [${bar}] ${percent} ${bytes}${speed}${eta}`;
 }
 
-function humanEvent(event: ObservabilityEvent, columns: number, verbose: boolean): string {
+function humanEvent(
+  event: ObservabilityEvent,
+  columns: number,
+  verbose: boolean,
+  color: boolean,
+): string {
+  const warn = (message: string) => `${styleWarning("Warning:", color)} ${message}`;
   if (event.event === "rate-limit.wait-started") {
-    return `Warning: waiting ${formatDuration(event.data.waitMs)} for ${event.data.operation} rate limit (${event.data.reason}).`;
+    return warn(
+      `waiting ${formatDuration(event.data.waitMs)} for ${event.data.operation} rate limit (${event.data.reason}).`,
+    );
   }
   if (event.event === "rate-limit.wait-completed") {
     return `Rate limit wait completed for ${event.data.operation}.`;
   }
   if (event.event === "http.retry-scheduled") {
-    return `Warning: retrying ${event.data.operation} in ${formatDuration(event.data.waitMs)} (${event.data.delaySource}).`;
+    return warn(
+      `retrying ${event.data.operation} in ${formatDuration(event.data.waitMs)} (${event.data.delaySource}).`,
+    );
   }
   if (event.event === "http.retry-completed") {
     return `Retry wait completed for ${event.data.operation}.`;
   }
   if (event.event === "upload.resume") {
-    return `Warning: resuming upload from ${formatBytes(event.data.offset)} of ${formatBytes(event.data.totalBytes)}.`;
+    return warn(
+      `resuming upload from ${formatBytes(event.data.offset)} of ${formatBytes(event.data.totalBytes)}.`,
+    );
   }
   if (event.event === "upload.stage-started") {
     return `Upload ${event.data.stage} started.`;
@@ -77,7 +111,8 @@ function humanEvent(event: ObservabilityEvent, columns: number, verbose: boolean
     return `Upload ${event.data.stage} completed${event.data.elapsedMs === undefined ? "" : ` in ${formatDuration(event.data.elapsedMs)}`}.`;
   }
   if (event.event === "download.quota-advisory") {
-    return `${event.level === "warning" ? "Warning: " : ""}Recursive download will request ${event.data.expectedDownloads} download URLs (daily reference limit ${event.data.dailyLimit}${event.data.isDefault ? ", conservative default" : `, plan ${event.data.plan}`}).`;
+    const body = `Recursive download will request ${event.data.expectedDownloads} download URLs (daily reference limit ${event.data.dailyLimit}${event.data.isDefault ? ", conservative default" : `, plan ${event.data.plan}`}).`;
+    return event.level === "warning" ? warn(body) : body;
   }
   if (event.event.startsWith("download.transfer-")) {
     const data = (
@@ -92,7 +127,7 @@ function humanEvent(event: ObservabilityEvent, columns: number, verbose: boolean
       >
     ).data;
     const label = data.relativePath === undefined ? "Download" : `Download ${data.relativePath}`;
-    return `${label} ${Math.floor(data.percent)}% ${formatBytes(data.transferredBytes)}/${formatBytes(data.totalBytes)}`;
+    return formatTransferProgress(label, data, columns, verbose);
   }
 
   const data = (
@@ -103,22 +138,7 @@ function humanEvent(event: ObservabilityEvent, columns: number, verbose: boolean
       }
     >
   ).data;
-  const percent = `${Math.floor(data.percent)}%`;
-  const bytes = `${formatBytes(data.transferredBytes)}/${formatBytes(data.totalBytes)}`;
-  if (columns < 48) {
-    return `Upload ${percent} ${bytes}`;
-  }
-  const usable = Math.max(8, Math.min(24, columns - 42));
-  const complete = Math.min(usable, Math.round((usable * data.percent) / 100));
-  const bar = `${"#".repeat(complete)}${"-".repeat(usable - complete)}`;
-  const bytesPerSecond = data.elapsedMs > 0 ? data.transferredBytes / (data.elapsedMs / 1_000) : 0;
-  const speed =
-    verbose && bytesPerSecond > 0 ? ` ${(bytesPerSecond / (1_024 * 1_024)).toFixed(1)}MiB/s` : "";
-  const eta =
-    verbose && bytesPerSecond > 0 && data.transferredBytes < data.totalBytes
-      ? ` ETA ${formatDuration(((data.totalBytes - data.transferredBytes) / bytesPerSecond) * 1_000)}`
-      : "";
-  return `Upload [${bar}] ${percent} ${bytes}${speed}${eta}`;
+  return formatTransferProgress("Upload", data, columns, verbose);
 }
 
 function shouldRender(event: ObservabilityEvent, options: EventPresentationOptions): boolean {
@@ -156,6 +176,7 @@ export function createEventPresentation(options: EventPresentationOptions): Even
     ...baseWriter,
     isTTY: baseWriter.isTTY && env.TERM !== "dumb",
   };
+  const useColor = options.json !== true && supportsColor(writer.isTTY, env);
   const resolved = { ...options, writer };
   let activeLine = false;
   const timer =
@@ -222,7 +243,7 @@ export function createEventPresentation(options: EventPresentationOptions): Even
         return;
       }
 
-      const line = humanEvent(contextualEvent, writer.columns, resolved.verbose === true);
+      const line = humanEvent(contextualEvent, writer.columns, resolved.verbose === true, useColor);
       const progress =
         contextualEvent.event.startsWith("upload.transfer-") ||
         contextualEvent.event.startsWith("download.transfer-");
@@ -257,7 +278,7 @@ export function createEventPresentation(options: EventPresentationOptions): Even
       finish();
       const normalized = normalizeError(error);
       const serialized = normalized.toJSON();
-      writer.write(`Error: ${serialized.message}\n`);
+      writer.write(`${styleError("Error:", useColor)} ${serialized.message}\n`);
       if (serialized.code !== undefined) {
         writer.write(`Code: ${serialized.code}\n`);
       }

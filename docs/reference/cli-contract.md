@@ -209,12 +209,20 @@ record를 사용한다.
 ## Human output
 
 `--json` 없이 실행하면 self-describing한 출력이 나온다. `list`는 `TYPE SIZE MODIFIED NAME` table과
-빈 결과의 `No items in ...` 문장을 사용하고, `info`는 `Path/Type/Size/Modified` key/value를 사용한다.
+빈 결과의 `No items in ...` 문장을 사용하고(`SIZE` 우측 정렬, folder 이름 끝 `/`), `info`는
+`Path/Type/Size/Modified` key/value를 사용한다. 용량은 `0 B`~`GiB` 공백 형식으로 표시한다.
+`list`/`info`의 수정 시각은 `--tz <IANA|UTC>` → `MYBOX_TIMEZONE` → `config.json`의 `timezone` →
+시스템 로컬 시간대 순으로 결정한다(`Asia/Seoul`→`KST`, `UTC`/`Etc/UTC`→`UTC`, 그 외 `timeZoneName: "short"`).
+유효하지 않은 시간대는 원격 호출 전 exit 2로 거부한다. TTY이고 `NO_COLOR`가 비어 있거나 미설정일 때만
+folder/경고/오류에 최소 ANSI 색상을 적용하며, non-TTY와 `--json`에는 ANSI escape를 출력하지 않는다.
 mutation과 download는 `Created`, `Uploaded`, `Updated`, `Skipped`, `Downloaded`, `Deleted`,
 `Folder moved to trash`, `Already absent`, `Renamed <old> -> <new>`, `Moved <old> -> <new>`,
-`Already named <path>`, `Already in destination: <path>` 형식의 짧은 문장을 사용한다. 오류는 stderr의
-`Error:`와 필요한 `Code:`, `Request ID:`, `Retry after:`로 한 번만 출력한다. 부분 전송은 완료 count와
-mutation 불확실성을 추가로 알린다.
+`Already named <path>`, `Already in destination: <path>` 형식의 짧은 문장을 사용한다(`--resume` 성공
+시 건너뛴 file/folder 수를 함께 표시). 오류는 stderr의 `Error:`와 필요한 `Code:`, `Request ID:`,
+`Retry after:`로 한 번만 출력하며, 복구 가능한 checkpoint 실패에는 `Checkpoint:`와 `--resume` 안내를,
+`RESUME_UNCERTAIN`에는 원격 수동 확인 안내를, 비재개 오류(`CHECKPOINT_EXISTS`/`LOCKED`/`COMPLETED`/
+`INVALID`)에는 `--resume` 안내 없이 출력한다. 부분 전송은 완료 count와 mutation 불확실성을 추가로
+알린다.
 
 ## Presentation option 위치
 

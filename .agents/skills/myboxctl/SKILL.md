@@ -29,9 +29,10 @@ PAT는 사용자가 `MYBOX_PAT` 또는 `~/.config/myboxctl/credentials`의 한 �
 ## 예제
 
 ```bash
-# 루트 또는 폴더 내용 조회
+# 루트 또는 폴더 내용 조회 (`--tz`로 human 출력 시간대 지정 가능)
 myboxctl list / --json
 myboxctl list '/Team Files' --json
+myboxctl list '/Team Files' --tz Asia/Seoul
 
 # 파일 또는 폴더 정보 조회
 myboxctl info '/agents/report.md' --json

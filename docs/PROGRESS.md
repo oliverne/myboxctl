@@ -5,16 +5,16 @@
 
 ## 현재 상태
 
-- 마지막 완료 phase: `Phase 20 Recursive Upload Resume`
+- 마지막 완료 phase: `Phase 23 Human Output Polish`
 - 활성 구현 phase: 없음 (미구현 Phase 21–22는 보류)
-- 다음 후보 phase: `Phase 23 Human Output Polish` ~ `Phase 26 Read-only Preflight` (모두 `pending`)
+- 다음 후보 phase: `Phase 24 Agent Error Contract` ~ `Phase 26 Read-only Preflight` (`pending`)
 - 전체 상태: `in_progress`
 - 배포: npm(Node 기반) 단독 배포를 사용한다. 현재 npm `latest`는 `v0.4.2`(AppleDouble `._` 제외
   보정 포함, commit `fdcdfc1`)이며, Phase 19–20 변경분은 `main`에 반영되어 있다. Phase 22에서
   standalone 부활 없이 Node 기반 Homebrew tap을 계획한다.
 - npm 배포 인증: GitHub Actions OIDC Trusted Publishing으로 전환 완료(기존 `NPM_TOKEN`과 로컬
   `_authToken` 폐기). 배포는 `.github/workflows/publish-npm.yml` OIDC 경로로만 수행한다.
-- 최신 로컬 검사(housekeeping 이후): `bun run check` 355 pass, 58 skip(opt-in live/probe), 0 fail;
+- 최신 로컬 검사(Phase 23 구현 후): `bun run check` 369 pass, 58 skip(opt-in live/probe), 0 fail;
   `bun run format` 및 `git diff --check` 통과
 - 최근 housekeeping: 의존성 최신화(`commander@15.1.0`, `zod@4.6.7`, `@biomejs/biome@2.6.11`,
   `@types/bun@1.5.0`, `prettier@3.10.3`, `typescript@7.1.2`, `packageManager: bun@1.4.5`),
@@ -47,7 +47,7 @@
 | 20 Recursive Upload Resume        | complete | checkpoint schema·lock·재개 orchestration과 CLI 구현; 로컬·3-OS CI·live resume 통과   | [`phases/20-recursive-upload-resume.md`](phases/20-recursive-upload-resume.md)                   |
 | 21 stdin Upload                   | pending  | (보류) unknown-size stdin의 secure temp spool과 기존 uploader 재사용 계획             | [`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)                                         |
 | 22 Homebrew Tap                   | pending  | (보류) standalone 없는 npm tarball 기반 Node formula 계획                             | [`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)                                         |
-| 23 Human Output Polish            | pending  | 로컬 시간대(KST), `list` 정렬/색상, `GiB`/download 바 통일, checkpoint human 피드백   | [`phases/23-human-output-polish.md`](phases/23-human-output-polish.md)                           |
+| 23 Human Output Polish            | complete | 로컬 시간대(KST), `list` 정렬/색상, `GiB`/download 바 통일, checkpoint human 피드백   | [`phases/23-human-output-polish.md`](phases/23-human-output-polish.md)                           |
 | 24 Agent Error Contract           | pending  | 도메인 `error.code` 일관화, `MYBOX_JSON=1`, `CommandName`/계약 소소한 불일치 정리     | [`phases/24-agent-error-contract.md`](phases/24-agent-error-contract.md)                         |
 | 25 List Filtering & Sorting       | pending  | `list --type/--sort/--reverse/--limit` 및 `totalCount`/`truncated` 컨텍스트 제한 계획 | [`phases/25-list-filtering-and-sorting.md`](phases/25-list-filtering-and-sorting.md)             |
 | 26 Read-only Preflight            | pending  | `status [--json]` 인증·용량 점검 및 변경 명령 `--dry-run` 사전 검증 계획              | [`phases/26-preflight-status-and-dry-run.md`](phases/26-preflight-status-and-dry-run.md)         |

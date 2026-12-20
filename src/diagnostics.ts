@@ -35,7 +35,11 @@ export function parseDiagnosticBootstrap(argv: readonly string[]): DiagnosticBoo
       separator = true;
       continue;
     }
-    if (!separator && argument === "--diagnostic-log") {
+    if (!separator && (argument === "--diagnostic-log" || argument === "--tz")) {
+      if (argument === "--tz") {
+        index += 1;
+        continue;
+      }
       if (path !== undefined)
         throw new DomainError("invalid-arguments", "--diagnostic-log may be specified only once.");
       const value = argv[index + 1];

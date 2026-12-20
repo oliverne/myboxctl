@@ -356,4 +356,115 @@ describe("upload checkpoint CLI contract", () => {
     });
     await expect(stat(checkpoint)).rejects.toMatchObject({ code: "ENOENT" });
   }, 30_000);
+
+  test("renders human checkpoint guidance and resume skipped summary by error code", async () => {
+    const { local, checkpoint } = await recursiveFixture();
+    const state = createRemoteState();
+    state.failFirstFolderPost = true;
+    let server: FakeHttpServer | undefined;
+    server = await createFakeHttpServer({
+      handler: createRecursiveHandler(state, () => server as FakeHttpServer),
+    });
+    servers.push(server);
+
+    const failed = await runCli(
+      ["upload", local, "/", "--recursive", "--checkpoint", checkpoint],
+      server.baseUrl,
+    );
+    expect(failed.exitCode).toBe(6);
+    expect(failed.stderr).toContain(`Checkpoint: ${checkpoint}`);
+    expect(failed.stderr).toContain(`Resume with: --resume ${checkpoint}`);
+
+    const exists = await runCli(
+      ["upload", local, "/", "--recursive", "--checkpoint", checkpoint],
+      server.baseUrl,
+    );
+    expect(exists.exitCode).toBe(7);
+    expect(exists.stderr).toContain("Code: CHECKPOINT_EXISTS");
+    expect(exists.stderr).not.toContain("Resume with:");
+
+    const resumed = await runCli(
+      ["upload", local, "/", "--recursive", "--resume", checkpoint],
+      server.baseUrl,
+    );
+    expect(resumed.exitCode).toBe(0);
+    expect(resumed.stdout).toContain("; skipped 0 files, 0 folders)");
+
+    const invalidCheckpoint = `${checkpoint}.invalid`;
+    await writeFile(invalidCheckpoint, "{not-json\n");
+    const invalid = await runCli(
+      ["upload", local, "/", "--recursive", "--resume", invalidCheckpoint],
+      server.baseUrl,
+    );
+    expect(invalid.exitCode).toBe(7);
+    expect(invalid.stderr).toContain("Code: CHECKPOINT_INVALID");
+    expect(invalid.stderr).not.toContain("Resume with:");
+  }, 30_000);
+
+  test("renders manual inspection guidance instead of --resume on RESUME_UNCERTAIN", async () => {
+    const { local, checkpoint } = await recursiveFixture();
+    const state = createRemoteState();
+    let server: FakeHttpServer | undefined;
+    server = await createFakeHttpServer({
+      handler: createRecursiveHandler(state, () => server as FakeHttpServer),
+    });
+    servers.push(server);
+
+    // Simulate an in-progress checkpoint where root folder exists remotely without recorded ID.
+    state.resources.set("/payload", {
+      resourceId: "folder-99",
+      name: "payload",
+      type: "folder",
+      parentId: null,
+      path: "/payload",
+      size: 0,
+      modifiedAt: "2026-10-15T00:00:00.000Z",
+    });
+    state.byId.set("folder-99", "/payload");
+
+    const { buildLocalTreeManifest } = await import("../../src/features/tree-manifest.ts");
+    const { createInitialCheckpoint } = await import("../../src/features/upload-checkpoint.ts");
+    const manifest = await buildLocalTreeManifest(local);
+    const initial = createInitialCheckpoint(manifest, "/payload", () => new Date());
+    await writeFile(checkpoint, `${JSON.stringify(initial)}\n`);
+
+    const uncertain = await runCli(
+      ["upload", local, "/", "--recursive", "--resume", checkpoint],
+      server.baseUrl,
+    );
+    expect(uncertain.exitCode).toBe(6);
+    expect(uncertain.stderr).toContain("Code: RESUME_UNCERTAIN");
+    expect(uncertain.stderr).toContain(`Checkpoint: ${checkpoint}`);
+    expect(uncertain.stderr).toContain(
+      "Remote state is uncertain; inspect the remote path manually before resuming.",
+    );
+    expect(uncertain.stderr).not.toContain("Resume with:");
+  }, 20_000);
+
+  test("omits --resume guidance on non-resumable mismatch errors such as RESUME_LOCAL_MISMATCH", async () => {
+    const { local, checkpoint } = await recursiveFixture();
+    const state = createRemoteState();
+    let server: FakeHttpServer | undefined;
+    server = await createFakeHttpServer({
+      handler: createRecursiveHandler(state, () => server as FakeHttpServer),
+    });
+    servers.push(server);
+
+    const { buildLocalTreeManifest } = await import("../../src/features/tree-manifest.ts");
+    const { createInitialCheckpoint } = await import("../../src/features/upload-checkpoint.ts");
+    const manifest = await buildLocalTreeManifest(local);
+    const initial = createInitialCheckpoint(manifest, "/payload", () => new Date());
+    await writeFile(checkpoint, `${JSON.stringify(initial)}\n`);
+
+    // Mutate local tree so manifestFingerprint mismatches on resume.
+    await writeFile(join(local, "b.txt"), "b");
+
+    const mismatch = await runCli(
+      ["upload", local, "/", "--recursive", "--resume", checkpoint],
+      server.baseUrl,
+    );
+    expect(mismatch.exitCode).toBe(7);
+    expect(mismatch.stderr).toContain("Code: RESUME_LOCAL_MISMATCH");
+    expect(mismatch.stderr).not.toContain("Resume with:");
+  }, 20_000);
 });

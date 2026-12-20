@@ -31,11 +31,13 @@
 ### `list [remote-path]`
 
 생략 시 `/`의 direct children을 반환한다. file path면 resource 한 개를 같은 row shape로 반환한다. alias
-`ls`를 사용해도 JSON의 `command`는 `list`다. 부재는 exit 4다.
+`ls`를 사용해도 JSON의 `command`는 `list`다. 부재는 exit 4다. `--tz <IANA|UTC>`는 human 출력의
+수정 시각 시간대를 지정하며 JSON의 `modifiedAt`(UTC)에는 영향을 주지 않는다.
 
 ### `info <remote-path>`
 
-file 또는 folder 하나를 반환한다. `/`는 root folder다. 부재는 exit 4다.
+file 또는 folder 하나를 반환한다. `/`는 root folder다. 부재는 exit 4다. `--tz <IANA|UTC>`는 human
+출력의 수정 시각 시간대를 지정한다.
 
 ### `mkdir [-p|--parents] <remote-directory>`
 
@@ -99,6 +101,8 @@ basename을 유지한 채 기존 folder로 이동한다(자기 자신·descendan
   credentials 파일은 mode `600`으로 보호한다.
 - 요금제: `MYBOX_PLAN`, 다음으로 `config.json`의 `plan`, 다음으로 보수적 기본값을 사용한다. 허용값은
   `30GB`, `80GB`, `180GB`, `330GB`, `2TB`, `5TB`, `10TB`, `20TB`다. 자동 감지하지 않는다.
+- 시간대(human `list`/`info`): `--tz <IANA|UTC>`, `MYBOX_TIMEZONE`, `config.json`의 `timezone`,
+  시스템 로컬 시간대 순으로 적용한다. JSON `modifiedAt`은 항상 UTC ISO 8601이다.
 - PAT, Authorization header, upload/download URL과 query token은 출력하지 않는다. `--diagnostic-log`
   또는 `config.json`의 `{"diagnostics":{"onError":true}}`(실패 시만 `$XDG_STATE_HOME/myboxctl/diagnostics/`에
   최근 20개 저장, `diagnosticLogPath` 노출)는 기존 파일을 덮어쓰지 않지만 로컬 경로가 포함될 수 있다.

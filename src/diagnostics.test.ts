@@ -47,6 +47,13 @@ describe("diagnostic log", () => {
         "b",
       ]),
     ).toThrow();
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "--tz", "Asia/Seoul", "list", "/docs"]),
+    ).toMatchObject({ command: "list", skip: false });
+    expect(parseDiagnosticBootstrap(["node", "cli", "info", "--tz=UTC", "/a"])).toMatchObject({
+      command: "info",
+      skip: false,
+    });
   });
 
   test("writes ordered sanitized JSONL records with exclusive creation", async () => {

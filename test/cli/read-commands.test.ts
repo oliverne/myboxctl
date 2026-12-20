@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +41,7 @@ function page(resources: ResourceInput[]) {
 async function runCli(
   args: string[],
   baseUrl: string,
+  envOverrides: Record<string, string | undefined> = {},
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const subprocess = Bun.spawn(["bun", "run", "src/cli.ts", ...args], {
     cwd: process.cwd(),
@@ -52,6 +54,7 @@ async function runCli(
         tmpdir(),
         `myboxctl-cli-rate-limit-${crypto.randomUUID()}.json`,
       ),
+      ...envOverrides,
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -65,10 +68,14 @@ async function runCli(
 }
 
 const servers: FakeHttpServer[] = [];
+const directories: string[] = [];
 
-afterEach(() => {
+afterEach(async () => {
   for (const server of servers.splice(0)) {
     server.close();
+  }
+  for (const directory of directories.splice(0)) {
+    await rm(directory, { recursive: true, force: true });
   }
 });
 
@@ -309,18 +316,20 @@ describe("read command subprocess contract", () => {
     const result = await runCli(["list", "/"], server.baseUrl);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("TYPE    SIZE      MODIFIED             NAME");
+    expect(result.stdout).toContain("TYPE          SIZE  MODIFIED              NAME");
     expect(result.stdout).toContain(
       "a-very-long-ascii-file-name-that-exceeds-the-original-column-width.txt",
     );
     expect(result.stdout).toContain("아주긴한글파일이름보고서문서.pdf");
     expect(result.stdout).toContain("Mixed영어한글파일이름_2026.xlsx");
+    expect(result.stdout).toContain("Reports/");
+    expect(result.stdout).not.toContain("\u001b[");
 
     const names = [
       "a-very-long-ascii-file-name-that-exceeds-the-original-column-width.txt",
       "아주긴한글파일이름보고서문서.pdf",
       "Mixed영어한글파일이름_2026.xlsx",
-      "Reports",
+      "Reports/",
     ];
     const dataLines = result.stdout
       .split("\n")
@@ -333,6 +342,78 @@ describe("read command subprocess contract", () => {
       }
       expect(/^(file|folder) /.test(row)).toBe(true);
     }
+  });
+
+  test("list and info respect --tz, MYBOX_TIMEZONE, config.json timezone, and keep JSON UTC", async () => {
+    const server = await createFakeHttpServer({
+      handler: (request: RecordedRequest) => {
+        if (request.path === "/v1/drive/resources") {
+          return {
+            body: page([
+              {
+                resourceId: "f1",
+                name: "report.txt",
+                type: "file",
+                size: 12,
+                modifiedAt: "2026-10-15T14:30:00Z",
+              },
+            ]),
+          };
+        }
+        return { status: 500, body: { code: "UNEXPECTED", message: "unexpected" } };
+      },
+    });
+    servers.push(server);
+
+    const kst = await runCli(["list", "/", "--tz", "Asia/Seoul"], server.baseUrl);
+    expect(kst.exitCode).toBe(0);
+    expect(kst.stdout).toContain("2026-10-15 23:30 KST");
+
+    const utc = await runCli(["list", "/", "--tz", "UTC"], server.baseUrl);
+    expect(utc.exitCode).toBe(0);
+    expect(utc.stdout).toContain("2026-10-15 14:30 UTC");
+
+    const envTz = await runCli(["list", "/"], server.baseUrl, { MYBOX_TIMEZONE: "Asia/Seoul" });
+    expect(envTz.exitCode).toBe(0);
+    expect(envTz.stdout).toContain("2026-10-15 23:30 KST");
+
+    const xdgDir = await mkdtemp(join(tmpdir(), "myboxctl-tz-config-"));
+    directories.push(xdgDir);
+    await mkdir(join(xdgDir, "myboxctl"), { recursive: true });
+    await writeFile(join(xdgDir, "myboxctl", "config.json"), '{"timezone":"Asia/Seoul"}\n');
+    const fileTz = await runCli(["list", "/"], server.baseUrl, {
+      XDG_CONFIG_HOME: xdgDir,
+      MYBOX_TIMEZONE: undefined,
+    });
+    expect(fileTz.exitCode).toBe(0);
+    expect(fileTz.stdout).toContain("2026-10-15 23:30 KST");
+
+    const jsonResult = await runCli(["list", "/", "--tz", "Asia/Seoul", "--json"], server.baseUrl);
+    expect(jsonResult.exitCode).toBe(0);
+    expect(JSON.parse(jsonResult.stdout)).toMatchObject({
+      data: {
+        resources: [{ modifiedAt: "2026-10-15T14:30:00.000Z" }],
+      },
+    });
+  });
+
+  test("rejects invalid --tz before any HTTP call with exit 2", async () => {
+    const server = await createFakeHttpServer({
+      handler: () => ({
+        status: 500,
+        body: { code: "UNEXPECTED", message: "no request expected" },
+      }),
+    });
+    servers.push(server);
+
+    const result = await runCli(["list", "/", "--tz", "Invalid/Zone", "--json"], server.baseUrl);
+    expect(result.exitCode).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ok: false,
+      command: "list",
+      error: { kind: "invalid-arguments" },
+    });
+    expect(server.requests).toHaveLength(0);
   });
 
   test("info reports an absent path as not-found", async () => {

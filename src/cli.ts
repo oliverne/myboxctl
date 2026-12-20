@@ -9,7 +9,7 @@ import {
   DiagnosticSession,
   parseDiagnosticBootstrap,
 } from "./diagnostics.ts";
-import { DomainError, redactSensitiveText } from "./errors.ts";
+import { DomainError, normalizeError, redactSensitiveText } from "./errors.ts";
 import {
   AutomaticDiagnosticBuffer,
   defaultDiagnosticsDirectory,
@@ -23,6 +23,13 @@ import { runMkdir } from "./features/mkdir.ts";
 import { runMove } from "./features/move.ts";
 import { runRename } from "./features/rename.ts";
 import { runUploadCommand } from "./features/upload-command.ts";
+import {
+  formatBytes,
+  formatModifiedAt,
+  isValidTimeZone,
+  styleFolder,
+  supportsColor,
+} from "./format.ts";
 import { createEventPresentation, type EventPresentationOptions } from "./human-ui.ts";
 import {
   type CommandAction,
@@ -58,6 +65,7 @@ type UploadCommandOptions = OutputOptions & {
   checkpoint?: string;
   resume?: string;
 };
+type ReadCommandOptions = OutputOptions & { tz?: string };
 type MkdirCommandOptions = OutputOptions & { parents?: boolean };
 type DeleteCommandOptions = OutputOptions & { ignoreMissing?: boolean };
 type DownloadCommandOptions = OutputOptions & { overwrite?: boolean; recursive?: boolean };
@@ -66,33 +74,36 @@ function displayValue(value: unknown): string {
   return redactSecrets(String(value));
 }
 
-function formatBytes(value: number | null): string {
-  if (value === null) return "-";
-  if (value < 1_024) return `${value} B`;
-  if (value < 1_024 * 1_024) return `${(value / 1_024).toFixed(1)} KiB`;
-  if (value < 1_024 * 1_024 * 1_024) return `${(value / (1_024 * 1_024)).toFixed(1)} MiB`;
-  return `${(value / (1_024 * 1_024 * 1_024)).toFixed(1)} GiB`;
-}
-
-function formatModifiedAt(value: string | null): string {
-  if (value === null) return "-";
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp)
-    ? `${new Date(timestamp).toISOString().slice(0, 16).replace("T", " ")} UTC`
-    : "-";
-}
-
 function normalizeModifiedAt(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-function renderResourceTable(resources: Array<Record<string, unknown>>): string {
-  const lines = [`${`TYPE`.padEnd(7)} ${`SIZE`.padEnd(9)} ${`MODIFIED`.padEnd(20)} NAME`];
-  for (const resource of resources) {
+function renderResourceTable(
+  resources: Array<Record<string, unknown>>,
+  options: { timeZone?: string; color: boolean },
+): string {
+  const rows = resources.map((resource) => {
+    const type = displayValue(resource.type);
+    const size = formatBytes((resource.sizeBytes as number | null) ?? null);
+    const modified = formatModifiedAt(
+      (resource.modifiedAt as string | null) ?? null,
+      options.timeZone,
+    );
+    const rawName = displayValue(resource.name);
+    const isFolder = type.toLowerCase() === "folder";
+    const displayName = isFolder && !rawName.endsWith("/") ? `${rawName}/` : rawName;
+    const styledName = isFolder ? styleFolder(displayName, options.color) : displayName;
+    return { type, size, modified, styledName };
+  });
+  const modifiedWidth = Math.max(20, ...rows.map((row) => row.modified.length));
+  const lines = [
+    `${"TYPE".padEnd(6)}  ${"SIZE".padStart(10)}  ${"MODIFIED".padEnd(modifiedWidth)}  NAME`,
+  ];
+  for (const row of rows) {
     lines.push(
-      `${displayValue(resource.type).padEnd(7)} ${formatBytes((resource.sizeBytes as number | null) ?? null).padEnd(9)} ${formatModifiedAt((resource.modifiedAt as string | null) ?? null).padEnd(20)} ${displayValue(resource.name)}`,
+      `${row.type.padEnd(6)}  ${row.size.padStart(10)}  ${row.modified.padEnd(modifiedWidth)}  ${row.styledName}`,
     );
   }
   return `${lines.join("\n")}\n`;
@@ -103,6 +114,7 @@ function writeCommandSuccess(
   result: { action: CommandAction; data: unknown },
   options: OutputOptions,
   observer?: ResultObserver,
+  humanOptions?: { timeZone?: string },
 ): void {
   const data = normalizeMachineData(command, result.data);
   const envelope = success(command, result.action, data);
@@ -111,6 +123,8 @@ function writeCommandSuccess(
     writeJson(envelope);
     return;
   }
+
+  const color = supportsColor(process.stdout.isTTY === true);
 
   if (command === "list") {
     const listData = data as {
@@ -123,7 +137,10 @@ function writeCommandSuccess(
     }
     const itemLabel = listData.resources.length === 1 ? "item" : "items";
     process.stdout.write(
-      `${renderResourceTable(listData.resources)}\n${listData.resources.length} ${itemLabel}\n`,
+      `${renderResourceTable(listData.resources, {
+        ...(humanOptions?.timeZone === undefined ? {} : { timeZone: humanOptions.timeZone }),
+        color,
+      })}\n${listData.resources.length} ${itemLabel}\n`,
     );
     return;
   }
@@ -131,7 +148,7 @@ function writeCommandSuccess(
   if (command === "info") {
     const resource = (data as { resource: Record<string, unknown> }).resource;
     process.stdout.write(
-      `Path:      ${displayValue(resource.path)}\nType:      ${displayValue(resource.type)}\nSize:      ${formatBytes((resource.sizeBytes as number | null) ?? null)}${resource.sizeBytes === null ? "" : ` (${resource.sizeBytes} bytes)`}\nModified:  ${formatModifiedAt((resource.modifiedAt as string | null) ?? null)}\n`,
+      `Path:      ${displayValue(resource.path)}\nType:      ${displayValue(resource.type)}\nSize:      ${formatBytes((resource.sizeBytes as number | null) ?? null)}${resource.sizeBytes === null ? "" : ` (${resource.sizeBytes} bytes)`}\nModified:  ${formatModifiedAt((resource.modifiedAt as string | null) ?? null, humanOptions?.timeZone)}\n`,
     );
     return;
   }
@@ -156,10 +173,17 @@ function writeCommandSuccess(
       filesUploaded?: number;
       foldersCreated?: number;
       bytesUploaded?: number;
+      filesSkipped?: number;
+      foldersSkipped?: number;
+      resumed?: boolean;
     };
     if (uploadData.type === "folder") {
+      const skippedSummary =
+        uploadData.resumed === true
+          ? `; skipped ${uploadData.filesSkipped ?? 0} files, ${uploadData.foldersSkipped ?? 0} folders`
+          : "";
       process.stdout.write(
-        `Uploaded ${displayValue(uploadData.localPath)} -> ${displayValue(uploadData.remotePath)} (${uploadData.filesUploaded} files, ${uploadData.foldersCreated} folders, ${formatBytes(uploadData.bytesUploaded ?? 0)})\n`,
+        `Uploaded ${displayValue(uploadData.localPath)} -> ${displayValue(uploadData.remotePath)} (${uploadData.filesUploaded} files, ${uploadData.foldersCreated} folders, ${formatBytes(uploadData.bytesUploaded ?? 0)}${skippedSummary})\n`,
       );
       return;
     }
@@ -304,7 +328,7 @@ function addContractHelp(command: Command, text: string): Command {
   return command.addHelpText("after", `\n${text.trim()}\n`);
 }
 
-function mergedOptions(program: Command, options: OutputOptions): OutputOptions {
+function mergedOptions<T extends OutputOptions & { tz?: string }>(program: Command, options: T): T {
   const root = program.opts<OutputOptions>();
   const merged = {
     ...(root.json === undefined && options.json === undefined
@@ -316,12 +340,16 @@ function mergedOptions(program: Command, options: OutputOptions): OutputOptions 
     ...(root.quiet === undefined && options.quiet === undefined
       ? {}
       : { quiet: options.quiet ?? root.quiet }),
-  };
+    ...(options.tz === undefined ? {} : { tz: options.tz }),
+  } as T;
   if (merged.verbose && merged.quiet) {
     throw new DomainError(
       "invalid-arguments",
       "The --verbose and --quiet options cannot be combined.",
     );
+  }
+  if (merged.tz !== undefined && !isValidTimeZone(merged.tz)) {
+    throw new DomainError("invalid-arguments", `Invalid timezone: ${merged.tz}.`);
   }
   return merged;
 }
@@ -379,7 +407,8 @@ export function createProgram(
         .alias("ls")
         .description("List a file or directory (default: /)")
         .argument("[remote-path]", "Absolute remote path", "/")
-        .action(async (remotePath: string, options: OutputOptions) => {
+        .option("--tz <timezone>", "Timezone for human-readable timestamps (IANA name or UTC)")
+        .action(async (remotePath: string, options: ReadCommandOptions) => {
           const effective = mergedOptions(program, options);
           const runtime = await runtimeForCommand(
             runtimeFactory,
@@ -390,7 +419,14 @@ export function createProgram(
           try {
             const result = await runList(remotePath, runtime.resolver);
             runtime.events.finish();
-            writeCommandSuccess("list", result, effective, observer);
+            const timeZone = effective.tz ?? runtime.config.timezone ?? undefined;
+            writeCommandSuccess(
+              "list",
+              result,
+              effective,
+              observer,
+              timeZone === undefined ? undefined : { timeZone },
+            );
           } finally {
             runtime.events.finish();
           }
@@ -405,7 +441,8 @@ export function createProgram(
         .command("info")
         .description("Show file or folder information")
         .argument("<remote-path>", "Absolute remote path")
-        .action(async (remotePath: string, options: OutputOptions) => {
+        .option("--tz <timezone>", "Timezone for human-readable timestamps (IANA name or UTC)")
+        .action(async (remotePath: string, options: ReadCommandOptions) => {
           const effective = mergedOptions(program, options);
           const runtime = await runtimeForCommand(
             runtimeFactory,
@@ -416,7 +453,14 @@ export function createProgram(
           try {
             const result = await runInfo(remotePath, runtime.resolver);
             runtime.events.finish();
-            writeCommandSuccess("info", result, effective, observer);
+            const timeZone = effective.tz ?? runtime.config.timezone ?? undefined;
+            writeCommandSuccess(
+              "info",
+              result,
+              effective,
+              observer,
+              timeZone === undefined ? undefined : { timeZone },
+            );
           } finally {
             runtime.events.finish();
           }
@@ -655,7 +699,7 @@ export function createProgram(
 function commandFromArgv(argv: readonly string[]): string {
   for (let index = 2; index < argv.length; index += 1) {
     const argument = argv[index] ?? "";
-    if (argument === "--diagnostic-log") {
+    if (argument === "--diagnostic-log" || argument === "--tz") {
       index += 1;
       continue;
     }
@@ -664,6 +708,19 @@ function commandFromArgv(argv: readonly string[]): string {
   }
   return "myboxctl";
 }
+
+const NON_RESUMABLE_CHECKPOINT_CODES = new Set([
+  "CHECKPOINT_EXISTS",
+  "CHECKPOINT_LOCKED",
+  "CHECKPOINT_COMPLETED",
+  "CHECKPOINT_INVALID",
+  "CHECKPOINT_UNREADABLE",
+  "RESUME_LOCAL_MISMATCH",
+  "RESUME_ROOT_MISMATCH",
+  "RESUME_REMOTE_MISMATCH",
+  "RESUME_REMOTE_UNEXPECTED",
+  "RESUME_ROOT_MISSING",
+]);
 
 function wantsJson(argv: readonly string[]): boolean {
   return argv.includes("--json");
@@ -794,6 +851,20 @@ export async function runCli(
       }).writeHumanFailure(cliError);
       if (result.diagnosticLogPath !== undefined) {
         process.stderr.write(`Diagnostic log: ${redactSensitiveText(result.diagnosticLogPath)}\n`);
+      }
+      if (result.resumeCheckpointPath !== undefined) {
+        const errorCode = normalizeError(cliError).code;
+        if (errorCode === undefined || !NON_RESUMABLE_CHECKPOINT_CODES.has(errorCode)) {
+          const safeCheckpoint = redactSensitiveText(result.resumeCheckpointPath);
+          process.stderr.write(`Checkpoint: ${safeCheckpoint}\n`);
+          if (errorCode === "RESUME_UNCERTAIN") {
+            process.stderr.write(
+              "Remote state is uncertain; inspect the remote path manually before resuming.\n",
+            );
+          } else {
+            process.stderr.write(`Resume with: --resume ${safeCheckpoint}\n`);
+          }
+        }
       }
     }
     return exitCode;

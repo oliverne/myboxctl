@@ -196,6 +196,43 @@ describe("loadConfig", () => {
     expect(config.diagnosticsOnError).toBe(true);
   });
 
+  test("loads timezone from config.json and lets MYBOX_TIMEZONE take precedence", async () => {
+    const directory = await temporaryDirectory();
+    const configPath = join(directory, "config.json");
+    await writeFile(configPath, '{"timezone":"Asia/Seoul"}\n');
+
+    const fromFile = await loadConfig({
+      env: { MYBOX_PAT: "token" },
+      configPath,
+    });
+    expect(fromFile.timezone).toBe("Asia/Seoul");
+
+    const fromEnv = await loadConfig({
+      env: { MYBOX_PAT: "token", MYBOX_TIMEZONE: "UTC" },
+      configPath,
+    });
+    expect(fromEnv.timezone).toBe("UTC");
+
+    const withoutFile = await loadConfig({
+      env: { MYBOX_PAT: "token", MYBOX_TIMEZONE: "Asia/Seoul" },
+      configPath: join(directory, "missing.json"),
+    });
+    expect(withoutFile.timezone).toBe("Asia/Seoul");
+  });
+
+  test("rejects invalid timezone in config.json or MYBOX_TIMEZONE", async () => {
+    await expect(
+      loadConfig({ env: { MYBOX_PAT: "token", MYBOX_TIMEZONE: "Invalid/Zone" } }),
+    ).rejects.toBeInstanceOf(ConfigError);
+
+    const directory = await temporaryDirectory();
+    const configPath = join(directory, "config.json");
+    await writeFile(configPath, '{"timezone":"Invalid/Zone"}\n');
+    await expect(loadConfig({ env: { MYBOX_PAT: "token" }, configPath })).rejects.toBeInstanceOf(
+      ConfigError,
+    );
+  });
+
   test("rejects invalid diagnostics configuration", async () => {
     for (const body of [
       '{"diagnostics":{"onError":"yes"}}',

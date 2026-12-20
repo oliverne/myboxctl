@@ -3,6 +3,8 @@ import { readFile as defaultReadFile, stat as defaultStat } from "node:fs/promis
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { isValidTimeZone } from "./format.ts";
+
 export const DEFAULT_BASE_URL = "https://open-api.mybox.naver.com";
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -62,6 +64,7 @@ export class AppConfig {
   readonly plan: MyboxPlan | null;
   readonly rateLimits: RateLimitPreset;
   readonly diagnosticsOnError: boolean;
+  readonly timezone: string | null;
   #pat: string;
 
   constructor(values: {
@@ -73,6 +76,7 @@ export class AppConfig {
     plan?: MyboxPlan | null;
     rateLimits?: RateLimitPreset;
     diagnosticsOnError?: boolean;
+    timezone?: string | null;
   }) {
     this.#pat = values.pat;
     this.baseUrl = values.baseUrl;
@@ -82,6 +86,7 @@ export class AppConfig {
     this.plan = values.plan ?? null;
     this.rateLimits = values.rateLimits ?? rateLimitPreset(null);
     this.diagnosticsOnError = values.diagnosticsOnError ?? false;
+    this.timezone = values.timezone ?? null;
   }
 
   get pat(): string {
@@ -96,6 +101,7 @@ export class AppConfig {
     plan: MyboxPlan | null;
     rateLimits: RateLimitPreset;
     diagnosticsOnError: boolean;
+    timezone: string | null;
   } {
     return {
       baseUrl: this.baseUrl,
@@ -105,6 +111,7 @@ export class AppConfig {
       plan: this.plan,
       rateLimits: this.rateLimits,
       diagnosticsOnError: this.diagnosticsOnError,
+      timezone: this.timezone,
     };
   }
 }
@@ -130,7 +137,15 @@ function defaultConfigPath(env: ConfigEnvironment, homeDirectory: string): strin
 type ConfigFileValues = {
   plan: MyboxPlan | null;
   diagnosticsOnError: boolean;
+  timezone: string | null;
 };
+
+function parseTimezone(value: unknown, source: string): string {
+  if (typeof value !== "string" || !isValidTimeZone(value)) {
+    throw new ConfigError(`${source} must be a valid IANA timezone or UTC.`);
+  }
+  return value;
+}
 
 function parsePlan(value: unknown, source: string): MyboxPlan {
   if (typeof value !== "string" || !(MYBOX_PLANS as readonly string[]).includes(value)) {
@@ -159,12 +174,15 @@ function parseConfigFileValue(value: unknown): ConfigFileValues {
     throw new ConfigError("The myboxctl config file must contain a JSON object.");
   }
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => key !== "plan" && key !== "diagnostics")) {
+  if (
+    Object.keys(record).some((key) => key !== "plan" && key !== "diagnostics" && key !== "timezone")
+  ) {
     throw new ConfigError("The myboxctl config file contains unsupported fields.");
   }
   return {
     plan: "plan" in record ? parsePlan(record.plan, "config.json plan") : null,
     diagnosticsOnError: "diagnostics" in record ? parseDiagnostics(record.diagnostics) : false,
+    timezone: "timezone" in record ? parseTimezone(record.timezone, "config.json timezone") : null,
   };
 }
 
@@ -204,6 +222,10 @@ async function loadConfigFile(
       return {
         plan: env.MYBOX_PLAN === undefined ? null : parsePlan(env.MYBOX_PLAN, "MYBOX_PLAN"),
         diagnosticsOnError: false,
+        timezone:
+          env.MYBOX_TIMEZONE === undefined
+            ? null
+            : parseTimezone(env.MYBOX_TIMEZONE, "MYBOX_TIMEZONE"),
       };
     }
     throw new ConfigError("The myboxctl config file could not be read.", { cause: error });
@@ -218,6 +240,10 @@ async function loadConfigFile(
   return {
     plan: env.MYBOX_PLAN === undefined ? parsed.plan : parsePlan(env.MYBOX_PLAN, "MYBOX_PLAN"),
     diagnosticsOnError: parsed.diagnosticsOnError,
+    timezone:
+      env.MYBOX_TIMEZONE === undefined
+        ? parsed.timezone
+        : parseTimezone(env.MYBOX_TIMEZONE, "MYBOX_TIMEZONE"),
   };
 }
 
@@ -343,6 +369,7 @@ export async function loadConfig(options: ConfigOptions = {}): Promise<AppConfig
     plan: fileValues.plan,
     rateLimits: rateLimitPreset(fileValues.plan),
     diagnosticsOnError: fileValues.diagnosticsOnError,
+    timezone: fileValues.timezone,
   });
 }
 
@@ -354,6 +381,7 @@ export function serializeConfig(config: AppConfig): {
   plan: MyboxPlan | null;
   rateLimits: RateLimitPreset;
   diagnosticsOnError: boolean;
+  timezone: string | null;
 } {
   return config.toJSON();
 }
