@@ -3,6 +3,7 @@ import {
   commitDownloadFile,
   prepareDownloadFile,
   removeDownloadTemp,
+  validateDownloadDestination,
 } from "../local/download-file.ts";
 import type { MyboxClient } from "../mybox/client.ts";
 import type { MyboxDownloader } from "../mybox/download.ts";
@@ -10,7 +11,7 @@ import { type EventSink, noOpEventSink } from "../observability.ts";
 import { parseRemotePath } from "../remote/path.ts";
 import type { FoundResolution, RemoteResolver } from "../remote/resolver.ts";
 
-export type DownloadOptions = { overwrite?: boolean };
+export type DownloadOptions = { overwrite?: boolean; dryRun?: boolean };
 
 export type DownloadDependencies = {
   client: MyboxClient;
@@ -31,16 +32,29 @@ export type DownloadDependencies = {
   beforeCommit?: () => Promise<void>;
 };
 
-export type DownloadResult = {
-  action: "downloaded";
-  data: {
-    remotePath: string;
-    localPath: string;
-    resourceId: string;
-    size: number;
-    modifiedAt: string;
-  };
-};
+export type DownloadResult =
+  | {
+      action: "downloaded";
+      data: {
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        size: number;
+        modifiedAt: string;
+      };
+    }
+  | {
+      action: "planned";
+      data: {
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        size: number;
+        modifiedAt: string;
+        dryRun: true;
+        plannedAction: "downloaded";
+      };
+    };
 
 export async function resolveDownloadFile(
   remotePath: string,
@@ -104,6 +118,22 @@ export async function runDownload(
       "The remote file changed after the folder manifest was built.",
       { code: "REMOTE_CHANGED" },
     );
+  }
+
+  if (options.dryRun) {
+    await validateDownloadDestination(localPath, options.overwrite ?? false);
+    return {
+      action: "planned",
+      data: {
+        remotePath: target.normalized,
+        localPath,
+        resourceId: before.resourceId,
+        size: before.size,
+        modifiedAt: before.modifiedAt,
+        dryRun: true,
+        plannedAction: "downloaded",
+      },
+    };
   }
 
   const prepared = await prepareDownloadFile(localPath, options.overwrite ?? false);

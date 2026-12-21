@@ -29,6 +29,9 @@ PAT는 사용자가 `MYBOX_PAT` 또는 `~/.config/myboxctl/credentials`의 한 �
 ## 예제
 
 ```bash
+# 인증·요금제·스토리지 상태 확인
+myboxctl status --json
+
 # 루트 또는 폴더 내용 조회 (`--tz`로 human 출력 시간대, `--type`/`--sort`/`--reverse`/`--limit`로 필터·정렬·제한 가능)
 myboxctl list / --json
 myboxctl list '/Team Files' --json
@@ -59,7 +62,8 @@ myboxctl download '/agents/report.md' './report.md' --overwrite --json
 myboxctl rename '/agents/output/draft.md' 'final.md' --json
 myboxctl move '/agents/output/final.md' '/agents/archive/' --json
 
-# 휴지통으로 이동
+# 휴지통으로 이동 (변경 명령은 --dry-run으로 사전 검증 가능)
+myboxctl delete '/agents/old-report.md' --dry-run --json
 myboxctl delete '/agents/old-report.md' --json
 ```
 
@@ -67,7 +71,8 @@ myboxctl delete '/agents/old-report.md' --json
 
 - 자동화에서는 `--json` 또는 `MYBOX_JSON=1`을 사용하고 exit code, `ok`, `error.code`를 함께 확인한다.
 - 원격 경로는 `/`로 시작해야 한다. 공백이 있는 경로는 한 인자로 전달한다.
-- `--force`, `--overwrite`, `delete`는 사용자가 해당 변경을 명시한 경우에만 실행한다.
+- `--force`, `--overwrite`, `delete`는 사용자가 해당 변경을 명시한 경우에만 실행한다. 필요 시
+  `--dry-run`으로 먼저 충돌 여부를 확인한다(`--checkpoint`/`--resume`과는 함께 쓸 수 없다).
 - 폴더 전송에는 `--recursive`가 필요하며 기존 destination tree와 병합하지 않는다.
 - 중단된 recursive 업로드는 `--checkpoint <file>`로 시작해 실패 JSON의 `resumeCheckpointPath`를
   `--resume <file>`에 전달해 이어간다. `--checkpoint`와 `--resume`은 함께 쓸 수 없다.

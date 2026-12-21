@@ -4,20 +4,33 @@ import { basename, join } from "node:path";
 import { DomainError } from "../errors.ts";
 import { parseRemotePath } from "../remote/path.ts";
 import type { FoundResolution, RemoteResolver } from "../remote/resolver.ts";
-import {
-  type DownloadDependencies,
-  type DownloadResult,
-  resolveDownloadFile,
-  runDownload,
-} from "./download.ts";
+import { type DownloadDependencies, resolveDownloadFile, runDownload } from "./download.ts";
 import { type RecursiveDownloadResult, runRecursiveDownload } from "./recursive-download.ts";
 
-export type DownloadCommandOptions = { overwrite?: boolean; recursive?: boolean };
+export type DownloadCommandOptions = { overwrite?: boolean; recursive?: boolean; dryRun?: boolean };
 
 export type DownloadCommandResult =
   | {
       action: "downloaded";
-      data: Omit<DownloadResult["data"], "size"> & { sizeBytes: number };
+      data: {
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        modifiedAt: string;
+        sizeBytes: number;
+      };
+    }
+  | {
+      action: "planned";
+      data: {
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        modifiedAt: string;
+        sizeBytes: number;
+        dryRun: true;
+        plannedAction: "downloaded";
+      };
     }
   | RecursiveDownloadResult;
 
@@ -123,7 +136,13 @@ export async function runDownloadCommand(
         "invalid-arguments",
         "--overwrite cannot be used for recursive folder download.",
       );
-    return runRecursiveDownload(remotePath, localDestination, dependencies, initial);
+    return runRecursiveDownload(
+      remotePath,
+      localDestination,
+      dependencies,
+      initial,
+      options.dryRun === undefined ? {} : { dryRun: options.dryRun },
+    );
   }
   const resolved = await resolveDownloadFile(remotePath, dependencies.resolver, initial);
   const target = await resolveDownloadDestination(
@@ -133,8 +152,22 @@ export async function runDownloadCommand(
     resolved,
   );
   const result = await runDownload(remotePath, target, options, dependencies, resolved);
+  if (result.action === "planned") {
+    return {
+      action: "planned",
+      data: {
+        remotePath: result.data.remotePath,
+        localPath: result.data.localPath,
+        resourceId: result.data.resourceId,
+        modifiedAt: result.data.modifiedAt,
+        sizeBytes: result.data.size,
+        dryRun: true,
+        plannedAction: result.data.plannedAction,
+      },
+    };
+  }
   return {
-    ...result,
+    action: result.action,
     data: {
       remotePath: result.data.remotePath,
       localPath: result.data.localPath,

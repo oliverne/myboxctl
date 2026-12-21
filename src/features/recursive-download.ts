@@ -9,18 +9,33 @@ import type { FoundResolution } from "../remote/resolver.ts";
 import { type DownloadDependencies, runDownload } from "./download.ts";
 import { assertPortableName, buildRemoteTreeManifest, sameRemoteTree } from "./tree-manifest.ts";
 
-export type RecursiveDownloadResult = {
-  action: "downloaded";
-  data: {
-    type: "folder";
-    remotePath: string;
-    localPath: string;
-    resourceId: string;
-    filesDownloaded: number;
-    foldersCreated: number;
-    bytesDownloaded: number;
-  };
-};
+export type RecursiveDownloadResult =
+  | {
+      action: "downloaded";
+      data: {
+        type: "folder";
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        filesDownloaded: number;
+        foldersCreated: number;
+        bytesDownloaded: number;
+      };
+    }
+  | {
+      action: "planned";
+      data: {
+        type: "folder";
+        dryRun: true;
+        plannedAction: "downloaded";
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        filesPlanned: number;
+        foldersPlanned: number;
+        bytesPlanned: number;
+      };
+    };
 
 function withPartial(error: unknown, partial: PartialTransfer): DomainError {
   const normalized = normalizeError(error);
@@ -103,6 +118,7 @@ export async function runRecursiveDownload(
   localDestination: string | undefined,
   dependencies: DownloadDependencies,
   root: FoundResolution,
+  options: { dryRun?: boolean } = {},
 ): Promise<RecursiveDownloadResult> {
   const parsed = parseRemotePath(remotePath);
   if (parsed.kind === "root")
@@ -168,6 +184,23 @@ export async function runRecursiveDownload(
         "The local download destination parent must be an existing real directory.",
         { code: "DESTINATION_NOT_DIRECTORY" },
       );
+    if (options.dryRun) {
+      const folders = manifest.entries.filter((entry) => entry.type === "folder");
+      return {
+        action: "planned",
+        data: {
+          type: "folder",
+          dryRun: true,
+          plannedAction: "downloaded",
+          remotePath: parsed.normalized,
+          localPath: localRoot,
+          resourceId: root.resource.resourceId,
+          filesPlanned: files.length,
+          foldersPlanned: folders.length + 1,
+          bytesPlanned: totalBytes,
+        },
+      };
+    }
     const parentReal = await realpath(parentPath);
     await createLocalDirectory(localRoot);
     rootCreated = true;

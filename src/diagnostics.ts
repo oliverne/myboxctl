@@ -23,6 +23,7 @@ const BOOLEAN_OPTIONS = new Set([
   "parents",
   "ignore-missing",
   "reverse",
+  "dry-run",
 ]);
 
 const VALUE_OPTIONS = new Set([
@@ -133,7 +134,9 @@ export function parseDiagnosticBootstrap(
     if (!separator && argument.startsWith("--")) {
       const name = argument.slice(2);
       if (BOOLEAN_OPTIONS.has(name))
-        options[name === "ignore-missing" ? "ignoreMissing" : name] = true;
+        options[
+          name === "ignore-missing" ? "ignoreMissing" : name === "dry-run" ? "dryRun" : name
+        ] = true;
       continue;
     }
     if (command === "myboxctl") command = argument === "ls" ? "list" : argument;

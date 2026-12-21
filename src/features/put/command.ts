@@ -3,22 +3,38 @@ import { type FileHandle, open } from "node:fs/promises";
 import { apiResponseError, DomainError } from "../../errors.ts";
 import type { ResourceDetail } from "../../mybox/contract.ts";
 import { canonicalRemotePath, parseRemotePath } from "../../remote/path.ts";
-import { runUpload, type UploadData, type UploadDependencies } from "../upload.ts";
+import { verifyDirectoryCreatable } from "../ensure-dir.ts";
+import {
+  assertWithinStorageLimit,
+  runUpload,
+  type UploadData,
+  type UploadDependencies,
+} from "../upload.ts";
 import { decidePut, type PutReason } from "./decision.ts";
 
 export type PutOptions = {
   force?: boolean;
   mkdir?: boolean;
+  dryRun?: boolean;
 };
 
 export type PutData = UploadData & {
   reason: PutReason;
 };
 
-export type PutResult = {
-  action: "uploaded" | "overwritten" | "skipped";
-  data: PutData;
-};
+export type PutResult =
+  | {
+      action: "uploaded" | "overwritten" | "skipped";
+      data: PutData;
+    }
+  | {
+      action: "planned";
+      data: Omit<PutData, "resourceId"> & {
+        resourceId: string | null;
+        dryRun: true;
+        plannedAction: "uploaded" | "overwritten" | "skipped";
+      };
+    };
 
 function localFileError(message: string, cause?: unknown): DomainError {
   return new DomainError("local-file", message, { cause, retryable: false });
@@ -125,6 +141,20 @@ export async function runPut(
     if (detail === undefined) {
       throw new DomainError("unexpected", "The skipped put target has no metadata.");
     }
+    if (options.dryRun) {
+      return {
+        action: "planned",
+        data: {
+          path: canonicalTarget.normalized,
+          resourceId: detail.resourceId,
+          size: detail.size,
+          modifiedAt: detail.modifiedAt,
+          reason: decision.reason,
+          dryRun: true,
+          plannedAction: "skipped",
+        },
+      };
+    }
     return {
       action: "skipped",
       data: {
@@ -133,6 +163,47 @@ export async function runPut(
         size: detail.size,
         modifiedAt: detail.modifiedAt,
         reason: decision.reason,
+      },
+    };
+  }
+
+  if (options.dryRun) {
+    await assertWithinStorageLimit(local.size, dependencies.client);
+    const parent = parseRemotePath(target.parentPath);
+    if (parent.kind !== "root") {
+      if (options.mkdir) {
+        await verifyDirectoryCreatable(parent.normalized, dependencies.resolver);
+      } else {
+        const parentResolution = await dependencies.resolver.resolveCanonical(parent);
+        if (parentResolution.kind === "absent") {
+          throw new DomainError(
+            "not-found",
+            `The remote parent directory was not found: ${parent.normalized}.`,
+            { code: "DESTINATION_DIR_MISSING" },
+          );
+        }
+        if (
+          parentResolution.kind === "found" &&
+          parentResolution.resource.type.toLowerCase() !== "folder"
+        ) {
+          throw new DomainError(
+            "conflict",
+            `The remote upload parent is not a directory: ${parent.normalized}.`,
+            { code: "DESTINATION_NOT_DIRECTORY" },
+          );
+        }
+      }
+    }
+    return {
+      action: "planned",
+      data: {
+        path: canonicalTarget.normalized,
+        resourceId: detail?.resourceId ?? null,
+        size: local.size,
+        modifiedAt: new Date(local.modifiedAtMs).toISOString(),
+        reason: decision.reason,
+        dryRun: true,
+        plannedAction: decision.action === "overwrite" ? "overwritten" : "uploaded",
       },
     };
   }

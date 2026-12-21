@@ -69,6 +69,31 @@ export async function createFolderWithReconcile(
   }
 }
 
+export async function verifyDirectoryCreatable(
+  remotePath: string,
+  resolver: RemoteResolver,
+): Promise<void> {
+  const parsed = parseRemotePath(remotePath);
+  if (parsed.kind === "root") {
+    return;
+  }
+
+  for (let index = 0; index < parsed.components.length; index += 1) {
+    const prefixPath = childPath(parsed.components, index + 1);
+    const resolved = await resolver.resolveCanonical(prefixPath);
+    if (resolved.kind === "absent") {
+      break;
+    }
+    if (resolved.kind === "found" && resolved.resource.type.toLowerCase() !== "folder") {
+      throw new DomainError(
+        "conflict",
+        `A file cannot be used as a directory: ${prefixPath.normalized}.`,
+        { code: "DESTINATION_NOT_DIRECTORY" },
+      );
+    }
+  }
+}
+
 export async function runEnsureDir(
   remotePath: string,
   resolver: RemoteResolver,

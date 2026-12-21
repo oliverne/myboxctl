@@ -8,7 +8,16 @@ import {
 } from "./errors.ts";
 
 export type CommandName =
-  "list" | "info" | "mkdir" | "upload" | "download" | "delete" | "rename" | "move" | (string & {});
+  | "list"
+  | "info"
+  | "mkdir"
+  | "upload"
+  | "download"
+  | "delete"
+  | "rename"
+  | "move"
+  | "status"
+  | (string & {});
 
 export type CommandAction =
   | "listed"
@@ -23,7 +32,9 @@ export type CommandAction =
   | "already-absent"
   | "renamed"
   | "moved"
-  | "unchanged";
+  | "unchanged"
+  | "checked"
+  | "planned";
 
 export type SuccessEnvelope<T> = {
   schemaVersion: 1;
@@ -93,8 +104,8 @@ function sanitizeValue(value: unknown, seen: WeakSet<object>): SanitizedValue {
   const result: Record<string, SanitizedValue> = {};
   for (const [key, item] of Object.entries(value)) {
     if (
-      /(?:authorization|password|secret|token|credential|uploadurl|downloadurl)/i.test(key) ||
-      /^(?:pat)$/i.test(key)
+      /(?:authorization|password|secret|token|credential)/i.test(key) ||
+      /^(?:pat|uploadurl|downloadurl)$/i.test(key)
     ) {
       result[key] = REDACTED;
     } else {

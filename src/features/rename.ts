@@ -12,15 +12,28 @@ import {
   verifyRelocation,
 } from "./relocation.ts";
 
-export type RenameResult = {
-  action: "renamed" | "unchanged";
-  data: RelocationData;
+export type RenameOptions = {
+  dryRun?: boolean;
 };
+
+export type RenameResult =
+  | {
+      action: "renamed" | "unchanged";
+      data: RelocationData;
+    }
+  | {
+      action: "planned";
+      data: RelocationData & {
+        dryRun: true;
+        plannedAction: "renamed" | "unchanged";
+      };
+    };
 
 export async function runRename(
   remotePath: string,
   newName: string,
   dependencies: RelocationDependencies,
+  options: RenameOptions = {},
 ): Promise<RenameResult> {
   assertNewResourceName(newName);
 
@@ -45,6 +58,19 @@ export async function runRename(
   const parentPath = resolution.path.parentPath;
 
   if (resolution.resource.name === newName) {
+    if (options.dryRun) {
+      return {
+        action: "planned",
+        data: {
+          resourceId,
+          type,
+          path: currentPath,
+          newPath: currentPath,
+          dryRun: true,
+          plannedAction: "unchanged",
+        },
+      };
+    }
     return {
       action: "unchanged",
       data: {
@@ -65,6 +91,20 @@ export async function runRename(
     name: newName,
     excludeResourceId: resourceId,
   });
+
+  if (options.dryRun) {
+    return {
+      action: "planned",
+      data: {
+        resourceId,
+        type,
+        path: currentPath,
+        newPath,
+        dryRun: true,
+        plannedAction: "renamed",
+      },
+    };
+  }
 
   const verification = { path: currentPath, newPath, resourceId };
   try {

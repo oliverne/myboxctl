@@ -41,6 +41,7 @@ describe("local recursive manifest", () => {
 
     const manifest = await buildLocalTreeManifest(root);
 
+    expect(manifest.excludedAppleDoubleCount).toBe(2);
     expect(manifest.entries.map((entry) => [entry.type, entry.relativePath])).toEqual([
       ["folder", "nested"],
       ["file", "nested/photo.jpg"],

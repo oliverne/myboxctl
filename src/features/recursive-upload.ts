@@ -4,7 +4,7 @@ import { DomainError, normalizeError, type PartialTransfer } from "../errors.ts"
 import { parseRemoteDestination } from "../remote/destination.ts";
 import { parseRemotePath } from "../remote/path.ts";
 import type { RemoteResolver } from "../remote/resolver.ts";
-import { runEnsureDir } from "./ensure-dir.ts";
+import { runEnsureDir, verifyDirectoryCreatable } from "./ensure-dir.ts";
 import { runCheckpointedRecursiveUpload } from "./recursive-upload-checkpoint.ts";
 import {
   assertLocalTreeUnchanged,
@@ -14,23 +14,39 @@ import {
 import { runUpload, type UploadDependencies } from "./upload.ts";
 import type { UploadCommandOptions } from "./upload-command.ts";
 
-export type RecursiveUploadResult = {
-  action: "uploaded";
-  data: {
-    type: "folder";
-    remotePath: string;
-    localPath: string;
-    resourceId: string;
-    filesUploaded: number;
-    foldersCreated: number;
-    bytesUploaded: number;
-    filesSkipped?: number;
-    foldersSkipped?: number;
-    bytesSkipped?: number;
-    checkpointPath?: string;
-    resumed?: boolean;
-  };
-};
+export type RecursiveUploadResult =
+  | {
+      action: "uploaded";
+      data: {
+        type: "folder";
+        remotePath: string;
+        localPath: string;
+        resourceId: string;
+        filesUploaded: number;
+        foldersCreated: number;
+        bytesUploaded: number;
+        filesSkipped?: number;
+        foldersSkipped?: number;
+        bytesSkipped?: number;
+        checkpointPath?: string;
+        resumed?: boolean;
+      };
+    }
+  | {
+      action: "planned";
+      data: {
+        type: "folder";
+        dryRun: true;
+        plannedAction: "uploaded";
+        remotePath: string;
+        localPath: string;
+        resourceId: null;
+        filesPlanned: number;
+        foldersPlanned: number;
+        bytesPlanned: number;
+        excludedAppleDoubleFiles: number;
+      };
+    };
 
 export function withPartial(error: unknown, partial: PartialTransfer): DomainError {
   const normalized = normalizeError(error);
@@ -170,6 +186,63 @@ export async function runRecursiveUpload(
   const parsedRoot = parseRemotePath(remoteRoot);
   if (parsedRoot.kind === "root")
     throw new DomainError("unexpected", "The recursive upload target was invalid.");
+
+  if (options.dryRun) {
+    const parentPath = posix.dirname(remoteRoot);
+    if (parentPath !== "/") {
+      if (options.mkdir) {
+        await verifyDirectoryCreatable(parentPath, dependencies.resolver);
+      } else {
+        const parent = await dependencies.resolver.resolveCanonical(parentPath);
+        if (parent.kind !== "found") {
+          throw new DomainError(
+            "not-found",
+            `The remote parent directory was not found: ${parentPath}.`,
+            { code: "DESTINATION_DIR_MISSING" },
+          );
+        }
+        if (parent.resource.type.toLowerCase() !== "folder") {
+          throw new DomainError(
+            "not-found",
+            `The remote parent directory was not found: ${parentPath}.`,
+            { code: "DESTINATION_NOT_DIRECTORY" },
+          );
+        }
+      }
+    }
+    const existingRoot = await dependencies.resolver.resolveForMutation(parsedRoot);
+    if (existingRoot.kind === "found") {
+      throw new DomainError("conflict", `A remote resource already exists at ${remoteRoot}.`);
+    }
+    const files = manifest.entries.filter((item) => item.type === "file");
+    const folders = manifest.entries.filter((item) => item.type === "folder");
+    const bytesPlanned = files.reduce((sum, item) => sum + item.identity.size, 0);
+    if (files.length > 0) {
+      const storage = await dependencies.client.getStorage();
+      if (files.some((item) => item.identity.size > storage.maxFileBytes)) {
+        throw new DomainError(
+          "invalid-arguments",
+          "The local upload file exceeds the MYBOX maximum file size.",
+          { code: "FILE_TOO_LARGE" },
+        );
+      }
+    }
+    return {
+      action: "planned",
+      data: {
+        type: "folder",
+        dryRun: true,
+        plannedAction: "uploaded",
+        remotePath: remoteRoot,
+        localPath,
+        resourceId: null,
+        filesPlanned: files.length,
+        foldersPlanned: folders.length + 1,
+        bytesPlanned,
+        excludedAppleDoubleFiles: manifest.excludedAppleDoubleCount,
+      },
+    };
+  }
 
   let supportingFoldersCreated = 0;
   let rootCreated: boolean | null = false;

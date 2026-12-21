@@ -12,10 +12,22 @@ import {
   verifyRelocation,
 } from "./relocation.ts";
 
-export type MoveResult = {
-  action: "moved" | "unchanged";
-  data: RelocationData;
+export type MoveOptions = {
+  dryRun?: boolean;
 };
+
+export type MoveResult =
+  | {
+      action: "moved" | "unchanged";
+      data: RelocationData;
+    }
+  | {
+      action: "planned";
+      data: RelocationData & {
+        dryRun: true;
+        plannedAction: "moved" | "unchanged";
+      };
+    };
 
 function isSelfOrDescendant(source: RemotePath, destination: RemotePath): boolean {
   if (source.kind === "root" || destination.kind === "root") {
@@ -69,6 +81,7 @@ export async function runMove(
   remotePath: string,
   destinationDirectory: string,
   dependencies: RelocationDependencies,
+  options: MoveOptions = {},
 ): Promise<MoveResult> {
   const source = parseRemotePath(remotePath);
   if (source.kind === "root") {
@@ -108,6 +121,19 @@ export async function runMove(
 
   const detail = await dependencies.resolver.detail(resolution);
   if (detail.parentId === resolvedDestination.id) {
+    if (options.dryRun) {
+      return {
+        action: "planned",
+        data: {
+          resourceId,
+          type,
+          path: sourcePath,
+          newPath: sourcePath,
+          dryRun: true,
+          plannedAction: "unchanged",
+        },
+      };
+    }
     return {
       action: "unchanged",
       data: { resourceId, type, path: sourcePath, newPath: sourcePath },
@@ -122,6 +148,19 @@ export async function runMove(
   });
 
   const newPath = childPath(resolvedDestination.path, name);
+  if (options.dryRun) {
+    return {
+      action: "planned",
+      data: {
+        resourceId,
+        type,
+        path: sourcePath,
+        newPath,
+        dryRun: true,
+        plannedAction: "moved",
+      },
+    };
+  }
   const verification = { path: sourcePath, newPath, resourceId };
   try {
     await dependencies.client.moveResource(resourceId, resolvedDestination.id);

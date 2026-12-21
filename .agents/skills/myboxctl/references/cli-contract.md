@@ -92,6 +92,18 @@ basename을 유지한 채 기존 folder로 이동한다(자기 자신·descendan
 `resourceId`를 유지하며, destination 충돌 시 `NAME_CONFLICT`(exit 5), 응답 불확실 시 POST를 반복하지
 않고 `resourceId`로 reconcile해 확정 불가면 `MUTATION_UNCONFIRMED`(exit 6)를 반환한다.
 
+### `status`
+
+`GET /v1/drive/storage`로 PAT 인증 유효성, 적용 요금제·rate limit, 스토리지(`quotaBytes`/`usedBytes`/
+`availableBytes`/`maxFileBytes`), `diagnosticsOnError`를 읽기 전용으로 조회한다(`action: "checked"`).
+PAT 미설정은 exit 2, 401/403은 exit 3이다.
+
+### `--dry-run`
+
+`upload`, `download`, `delete`, `rename`, `move`에서 지원하며 원격 `POST`/`PUT`/`DELETE`, `runEnsureDir`,
+`createDownloadUrl`, 로컬 파일·checkpoint 생성을 전혀 수행하지 않고 `action: "planned"`,
+`data.dryRun: true`, `data.plannedAction`을 반환한다. `--checkpoint`/`--resume`과 조합하면 exit 2다.
+
 ## 재귀 전송
 
 - 전체 manifest를 mutation 전에 검증하고 빈 folder를 포함해 순차 처리한다.

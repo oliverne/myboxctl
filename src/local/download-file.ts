@@ -41,10 +41,17 @@ async function destinationStats(path: string): Promise<Stats | undefined> {
   }
 }
 
-export async function prepareDownloadFile(
+export type ValidatedDownloadDestination = {
+  destinationPath: string;
+  parentPath: string;
+  existingStats?: Stats;
+};
+
+/** Validate the local download parent directory and destination without creating any files. */
+export async function validateDownloadDestination(
   localPath: string,
   overwrite: boolean,
-): Promise<PreparedDownloadFile> {
+): Promise<ValidatedDownloadDestination> {
   const destinationPath = resolve(localPath);
   const parentPath = dirname(destinationPath);
   let parent: Stats;
@@ -85,6 +92,22 @@ export async function prepareDownloadFile(
     });
   }
 
+  return {
+    destinationPath,
+    parentPath,
+    ...(existing === undefined ? {} : { existingStats: existing }),
+  };
+}
+
+export async function prepareDownloadFile(
+  localPath: string,
+  overwrite: boolean,
+): Promise<PreparedDownloadFile> {
+  const { destinationPath, parentPath, existingStats } = await validateDownloadDestination(
+    localPath,
+    overwrite,
+  );
+
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const tempPath = resolve(
       parentPath,
@@ -97,7 +120,7 @@ export async function prepareDownloadFile(
         destinationPath,
         tempPath,
         handle,
-        ...(existing === undefined ? {} : { destinationStats: existing }),
+        ...(existingStats === undefined ? {} : { destinationStats: existingStats }),
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException | undefined)?.code !== "EEXIST") {

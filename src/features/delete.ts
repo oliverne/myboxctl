@@ -5,16 +5,19 @@ import type { RemoteResolver } from "../remote/resolver.ts";
 
 export type DeleteOptions = {
   ignoreMissing?: boolean;
+  dryRun?: boolean;
 };
 
 export type DeleteData = {
   path: string;
   resourceId?: string;
   type?: string;
+  dryRun?: true;
+  plannedAction?: "deleted" | "already-absent";
 };
 
 export type DeleteResult = {
-  action: "deleted" | "already-absent";
+  action: "deleted" | "already-absent" | "planned";
   data: DeleteData;
 };
 
@@ -26,6 +29,12 @@ export type DeleteDependencies = {
 function absent(path: string, options: DeleteOptions): DeleteResult {
   if (!options.ignoreMissing) {
     throw new DomainError("not-found", `The remote resource was not found: ${path}.`);
+  }
+  if (options.dryRun) {
+    return {
+      action: "planned",
+      data: { path, dryRun: true, plannedAction: "already-absent" },
+    };
   }
   return { action: "already-absent", data: { path } };
 }
@@ -70,6 +79,18 @@ export async function runDelete(
 
   const resourceId = resolution.resource.resourceId;
   const type = resolution.resource.type.toLowerCase();
+  if (options.dryRun) {
+    return {
+      action: "planned",
+      data: {
+        path: target.normalized,
+        resourceId,
+        type,
+        dryRun: true,
+        plannedAction: "deleted",
+      },
+    };
+  }
   try {
     await dependencies.client.deleteResource(resourceId);
     return deleted(target.normalized, resourceId, type);

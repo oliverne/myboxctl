@@ -97,9 +97,10 @@ type Resource = {
 ```
 
 `sizeBytes`는 byte 단위이며 folder와 API가 시간을 주지 않는 resource는 `null`이다. `type`은 항상
-소문자다. `action`은 명령별로 `list: listed`, `info: found`, `mkdir: created|existing`,
+소문자다. `action`은 명령별로 `status: checked`, `list: listed`, `info: found`, `mkdir: created|existing`,
 `upload: uploaded|overwritten|skipped`, `download: downloaded`, `delete: deleted|already-absent`,
-`rename: renamed|unchanged`, `move: moved|unchanged`로 고정한다.
+`rename: renamed|unchanged`, `move: moved|unchanged`로 고정한다. `--dry-run`을 지정한 변경 명령은
+항상 `action: "planned"`를 반환한다.
 
 ### 도메인 `error.code`
 
@@ -251,6 +252,29 @@ canonical resolver로 해석해 Unicode-equivalent fallback, canonical 충돌과
 검사하고 실제 folder spelling과 ID로 이동한다. descendant 거부도 resolver가 선택한 실제 component
 spelling으로 다시 확인한다. 전용 destination root는 `GET /v1/search/resources/folders?path=/`의 단일
 record를 사용한다.
+
+### `status`
+
+`GET /v1/drive/storage`로 PAT 인증 유효성, 적용 요금제·rate limit, 스토리지 용량과 `maxFileBytes`,
+`diagnosticsOnError`를 읽기 전용으로 조회한다. PAT 미설정은 exit 2(`PAT_MISSING`), 401/403은 exit
+3(`authentication`)으로 실패하며 PAT·credentials 경로·`Authorization` 등 민감 정보는 출력하지 않는다.
+성공 `action`은 `"checked"`이며 `data`는 `authenticated: true`, `plan`, `isDefaultPlan`,
+`rateLimits`(`searchRequestsPerMinute`, `deleteRequestsPerMinute`, `otherRequestsPerMinute`,
+`downloadUrlsPerDay`), `storage`(`quotaBytes`, `usedBytes`, `availableBytes`, `maxFileBytes`),
+`diagnosticsOnError`를 포함한다.
+
+### `--dry-run` (`upload`, `download`, `delete`, `rename`, `move`)
+
+실제 원격 `POST`/`PUT`/`DELETE`, `runEnsureDir`, `createDownloadUrl`, 로컬 파일·checkpoint/lock 생성을
+0회로 유지하면서 preflight 충돌(`REMOTE_NEWER`, `LOCAL_FILE_EXISTS`, `NAME_CONFLICT`, `FILE_TOO_LARGE`,
+`not-found` 등)을 검증한다. `--dry-run`과 `--checkpoint`/`--resume` 조합은 exit 2(`invalid-arguments`)로
+거부한다.
+
+성공 시 top-level `action`은 `"planned"`로 고정하고 `data`에 `dryRun: true`와
+`plannedAction`(`"uploaded"`, `"overwritten"`, `"skipped"`, `"downloaded"`, `"deleted"`,
+`"already-absent"`, `"renamed"`, `"moved"`, `"unchanged"`)을 포함한다. `--recursive`는 전체
+manifest(`filesPlanned`, `foldersPlanned`, `bytesPlanned`, 업로드는 `excludedAppleDoubleFiles`)를 함께
+반환한다.
 
 ## Human output
 

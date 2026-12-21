@@ -5,8 +5,8 @@ import { basename } from "node:path";
 import { DomainError } from "../errors.ts";
 import { parseRemoteDestination } from "../remote/destination.ts";
 import { canonicalRemotePath } from "../remote/path.ts";
-import { runEnsureDir } from "./ensure-dir.ts";
-import { type PutResult, runPut } from "./put/command.ts";
+import { runEnsureDir, verifyDirectoryCreatable } from "./ensure-dir.ts";
+import { type PutData, runPut } from "./put/command.ts";
 import { type RecursiveUploadResult, runRecursiveUpload } from "./recursive-upload.ts";
 import type { UploadDependencies } from "./upload.ts";
 
@@ -16,12 +16,22 @@ export type UploadCommandOptions = {
   recursive?: boolean;
   checkpoint?: string;
   resume?: string;
+  dryRun?: boolean;
 };
 
 export type UploadCommandResult =
   | {
-      action: PutResult["action"];
-      data: Omit<PutResult["data"], "size"> & { sizeBytes: number };
+      action: "uploaded" | "overwritten" | "skipped";
+      data: Omit<PutData, "size"> & { sizeBytes: number };
+    }
+  | {
+      action: "planned";
+      data: Omit<PutData, "size" | "resourceId"> & {
+        resourceId: string | null;
+        sizeBytes: number;
+        dryRun: true;
+        plannedAction: "uploaded" | "overwritten" | "skipped";
+      };
     }
   | RecursiveUploadResult;
 
@@ -79,7 +89,11 @@ export async function resolveUploadDestination(
         { code: "DESTINATION_DIR_MISSING" },
       );
     }
-    await runEnsureDir(destination.path.normalized, dependencies.resolver);
+    if (options.dryRun) {
+      await verifyDirectoryCreatable(destination.path.normalized, dependencies.resolver);
+    } else {
+      await runEnsureDir(destination.path.normalized, dependencies.resolver);
+    }
     return childPath(canonicalRemotePath(destination.path).normalized, name);
   }
 
@@ -92,6 +106,12 @@ export async function runUploadCommand(
   options: UploadCommandOptions,
   dependencies: UploadDependencies,
 ): Promise<UploadCommandResult> {
+  if (options.dryRun && (options.checkpoint !== undefined || options.resume !== undefined)) {
+    throw new DomainError(
+      "invalid-arguments",
+      "--dry-run cannot be combined with --checkpoint or --resume.",
+    );
+  }
   let stats: Stats;
   try {
     stats = await lstat(localPath);
@@ -125,8 +145,22 @@ export async function runUploadCommand(
     dependencies,
   );
   const result = await runPut(localPath, target, options, dependencies);
+  if (result.action === "planned") {
+    return {
+      action: "planned",
+      data: {
+        path: result.data.path,
+        resourceId: result.data.resourceId,
+        modifiedAt: result.data.modifiedAt,
+        reason: result.data.reason,
+        sizeBytes: result.data.size,
+        dryRun: true,
+        plannedAction: result.data.plannedAction,
+      },
+    };
+  }
   return {
-    ...result,
+    action: result.action,
     data: {
       path: result.data.path,
       resourceId: result.data.resourceId,

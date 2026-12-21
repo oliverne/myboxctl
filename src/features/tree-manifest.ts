@@ -23,6 +23,7 @@ export type LocalTreeManifest = {
   rootRealPath: string;
   rootIdentity: DirectoryIdentity;
   entries: LocalTreeEntry[];
+  excludedAppleDoubleCount: number;
 };
 
 export type RemoteTreeEntry = {
@@ -100,6 +101,7 @@ export async function buildLocalTreeManifest(rootPath: string): Promise<LocalTre
     });
   });
   const entries: LocalTreeEntry[] = [];
+  let excludedAppleDoubleCount = 0;
   const walk = async (directory: string, relativeDirectory: string): Promise<void> => {
     let children: Dirent[];
     try {
@@ -114,7 +116,10 @@ export async function buildLocalTreeManifest(rootPath: string): Promise<LocalTre
     for (const child of children) {
       const childPath = join(directory, child.name);
       const stats = await inspectLocal(childPath);
-      if (stats.isFile() && child.name.startsWith("._")) continue;
+      if (stats.isFile() && child.name.startsWith("._")) {
+        excludedAppleDoubleCount += 1;
+        continue;
+      }
       inspectedChildren.push({ child, stats });
     }
     assertSiblingNames(
@@ -153,7 +158,13 @@ export async function buildLocalTreeManifest(rootPath: string): Promise<LocalTre
     }
   };
   await walk(rootPath, "");
-  return { rootPath, rootRealPath, rootIdentity: identity(root), entries };
+  return {
+    rootPath,
+    rootRealPath,
+    rootIdentity: identity(root),
+    entries,
+    excludedAppleDoubleCount,
+  };
 }
 
 export async function assertLocalTreeUnchanged(expected: LocalTreeManifest): Promise<void> {

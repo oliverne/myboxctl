@@ -12,6 +12,7 @@ server, or full API wrapper. Independent project, not affiliated with NAVER.
 | ------------- | ---------------------------------------------------- |
 | `list` / `ls` | List a folder or show one resource                   |
 | `info`        | Show file or folder metadata                         |
+| `status`      | Check authentication, plan limits, and storage quota |
 | `mkdir`       | Create a remote folder (`-p` / `--parents`)          |
 | `upload`      | Upload a file or an explicit recursive folder tree   |
 | `download`    | Download a file or an explicit recursive folder tree |
@@ -36,6 +37,7 @@ Configure your MYBOX PAT via `MYBOX_PAT` or as a single line in `~/.config/mybox
 Remote paths are absolute POSIX paths starting with `/`. Quote paths that contain spaces.
 
 ```bash
+myboxctl status
 myboxctl list /agents
 myboxctl info /agents/report.md
 myboxctl mkdir -p /agents/output
@@ -59,6 +61,8 @@ myboxctl delete /agents/output/report.md
 - `delete` moves resources to the MYBOX trash. Root, encrypted folders, and shared-with-me folders
   are not supported.
 - `rename` and `move` keep the resource ID and abort before mutating on name collisions.
+- `upload`, `download`, `delete`, `rename`, and `move` support `--dry-run` to preview the planned
+  action and check conflicts without mutating remote state or creating local files.
 - Human `list`/`info` timestamps use local time (override with `--tz`, `MYBOX_TIMEZONE`, or
   `config.json` `timezone`); `--json` always returns UTC ISO 8601. `list` also supports
   `--type <file|folder>`, `--sort <name|modified|size>`, `--reverse`, and `--limit <n>`.

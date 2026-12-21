@@ -75,6 +75,13 @@ describe("diagnostic log", () => {
       options: { reverse: true },
       skip: false,
     });
+    expect(
+      parseDiagnosticBootstrap(["node", "cli", "upload", "./a.txt", "/a.txt", "--dry-run"]),
+    ).toMatchObject({
+      command: "upload",
+      options: { dryRun: true },
+      skip: false,
+    });
   });
 
   test("writes ordered sanitized JSONL records with exclusive creation", async () => {

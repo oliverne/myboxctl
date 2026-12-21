@@ -12,6 +12,7 @@ API wrapper는 아닙니다. NAVER의 공식 제품은 아닙니다.
 | ------------- | ------------------------------------------ |
 | `list` / `ls` | 폴더 내용 또는 단일 파일 조회              |
 | `info`        | 특정 파일·폴더 메타데이터 조회             |
+| `status`      | 인증·적용 요금제·스토리지 용량 상태 확인   |
 | `mkdir`       | 원격 폴더 생성 (`-p` / `--parents`)        |
 | `upload`      | 파일 또는 명시적인 재귀 폴더 tree 업로드   |
 | `download`    | 파일 또는 명시적인 재귀 폴더 tree 다운로드 |
@@ -36,6 +37,7 @@ MYBOX PAT는 `MYBOX_PAT` 환경 변수로 설정하거나 `~/.config/myboxctl/cr
 원격 경로는 `/`로 시작하는 POSIX 절대 경로입니다. 공백이 있는 경로는 셸에서 따옴표로 감싸세요.
 
 ```bash
+myboxctl status
 myboxctl list /agents
 myboxctl info /agents/report.md
 myboxctl mkdir -p /agents/output
@@ -58,6 +60,8 @@ myboxctl delete /agents/output/report.md
   `--resume <file>`로 재개할 수 있습니다.
 - `delete`는 대상을 MYBOX 휴지통으로 이동합니다. 루트·암호 폴더·공유 받은 폴더는 지원하지 않습니다.
 - `rename`과 `move`는 `resourceId`를 유지하며 대상에 이름이 충돌하면 변경 전에 중단합니다.
+- `upload`, `download`, `delete`, `rename`, `move`는 `--dry-run`으로 실제 변경이나 로컬 파일 생성
+  없이 예상 결과와 충돌 여부를 미리 검증할 수 있습니다.
 - 사람용 `list`/`info` 수정 시각은 로컬 시간대를 사용하며(`--tz`, `MYBOX_TIMEZONE`, `config.json`
   `timezone`으로 재정의 가능), `--json`은 항상 UTC ISO 8601을 반환합니다. `list`는
   `--type <file|folder>`, `--sort <name|modified|size>`, `--reverse`, `--limit <n>`을 지원합니다.

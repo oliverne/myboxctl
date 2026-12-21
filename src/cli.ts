@@ -25,6 +25,7 @@ import { parseListOptions, runList } from "./features/list.ts";
 import { runMkdir } from "./features/mkdir.ts";
 import { runMove } from "./features/move.ts";
 import { runRename } from "./features/rename.ts";
+import { runStatus } from "./features/status.ts";
 import { runUploadCommand } from "./features/upload-command.ts";
 import {
   formatBytes,
@@ -67,6 +68,7 @@ type UploadCommandOptions = OutputOptions & {
   recursive?: boolean;
   checkpoint?: string;
   resume?: string;
+  dryRun?: boolean;
 };
 type ReadCommandOptions = OutputOptions & { tz?: string };
 type ListCommandOptions = ReadCommandOptions & {
@@ -76,8 +78,13 @@ type ListCommandOptions = ReadCommandOptions & {
   limit?: string;
 };
 type MkdirCommandOptions = OutputOptions & { parents?: boolean };
-type DeleteCommandOptions = OutputOptions & { ignoreMissing?: boolean };
-type DownloadCommandOptions = OutputOptions & { overwrite?: boolean; recursive?: boolean };
+type DeleteCommandOptions = OutputOptions & { ignoreMissing?: boolean; dryRun?: boolean };
+type DownloadCommandOptions = OutputOptions & {
+  overwrite?: boolean;
+  recursive?: boolean;
+  dryRun?: boolean;
+};
+type RelocationCommandOptions = OutputOptions & { dryRun?: boolean };
 
 function displayValue(value: unknown): string {
   return redactSecrets(String(value));
@@ -119,7 +126,16 @@ function renderResourceTable(
 }
 
 function writeCommandSuccess(
-  command: "list" | "info" | "mkdir" | "upload" | "delete" | "download" | "rename" | "move",
+  command:
+    | "list"
+    | "info"
+    | "mkdir"
+    | "upload"
+    | "delete"
+    | "download"
+    | "rename"
+    | "move"
+    | "status",
   result: { action: CommandAction; data: unknown },
   options: OutputOptions,
   observer?: ResultObserver,
@@ -167,6 +183,37 @@ function writeCommandSuccess(
     return;
   }
 
+  if (command === "status") {
+    const statusData = data as {
+      authenticated: boolean;
+      plan: string | null;
+      isDefaultPlan: boolean;
+      rateLimits: {
+        searchRequestsPerMinute: number;
+        deleteRequestsPerMinute: number;
+        otherRequestsPerMinute: number;
+        downloadUrlsPerDay: number;
+      };
+      storage: {
+        quotaBytes: number;
+        usedBytes: number;
+        availableBytes: number;
+        maxFileBytes: number;
+      };
+      diagnosticsOnError: boolean;
+    };
+    const planLabel = statusData.plan ?? "default (unconfigured)";
+    process.stdout.write(
+      `Authenticated: ${statusData.authenticated ? "yes" : "no"}\n` +
+        `Plan:          ${planLabel}\n` +
+        `Storage:       ${formatBytes(statusData.storage.usedBytes)} / ${formatBytes(statusData.storage.quotaBytes)} (${formatBytes(statusData.storage.availableBytes)} available)\n` +
+        `Max file size: ${formatBytes(statusData.storage.maxFileBytes)}\n` +
+        `Rate limits:   search ${statusData.rateLimits.searchRequestsPerMinute}/min, delete ${statusData.rateLimits.deleteRequestsPerMinute}/min, other ${statusData.rateLimits.otherRequestsPerMinute}/min, download ${statusData.rateLimits.downloadUrlsPerDay}/day\n` +
+        `Diagnostics:   onError=${statusData.diagnosticsOnError ? "on" : "off"}\n`,
+    );
+    return;
+  }
+
   if (command === "mkdir") {
     const mkdirData = data as { path: string };
     process.stdout.write(
@@ -190,7 +237,33 @@ function writeCommandSuccess(
       filesSkipped?: number;
       foldersSkipped?: number;
       resumed?: boolean;
+      plannedAction?: string;
+      filesPlanned?: number;
+      foldersPlanned?: number;
+      bytesPlanned?: number;
+      excludedAppleDoubleFiles?: number;
     };
+    if (result.action === "planned") {
+      if (uploadData.type === "folder") {
+        const excluded = uploadData.excludedAppleDoubleFiles ?? 0;
+        const excludedSuffix = excluded > 0 ? `, ${excluded} AppleDouble excluded` : "";
+        process.stdout.write(
+          `[dry-run] Would upload ${displayValue(uploadData.localPath)} -> ${displayValue(uploadData.remotePath)} (${uploadData.filesPlanned} files, ${uploadData.foldersPlanned} folders, ${formatBytes(uploadData.bytesPlanned ?? 0)}${excludedSuffix})\n`,
+        );
+        return;
+      }
+      if (uploadData.plannedAction === "skipped") {
+        process.stdout.write(
+          `[dry-run] Would skip ${displayValue(uploadData.path)} (already current)\n`,
+        );
+        return;
+      }
+      const plannedVerb = uploadData.plannedAction === "overwritten" ? "update" : "upload";
+      process.stdout.write(
+        `[dry-run] Would ${plannedVerb} ${displayValue(uploadData.path)} (${formatBytes(uploadData.sizeBytes)})\n`,
+      );
+      return;
+    }
     if (uploadData.type === "folder") {
       const skippedSummary =
         uploadData.resumed === true
@@ -224,7 +297,22 @@ function writeCommandSuccess(
       filesDownloaded?: number;
       foldersCreated?: number;
       bytesDownloaded?: number;
+      filesPlanned?: number;
+      foldersPlanned?: number;
+      bytesPlanned?: number;
     };
+    if (result.action === "planned") {
+      if (downloadData.type === "folder") {
+        process.stdout.write(
+          `[dry-run] Would download ${displayValue(downloadData.remotePath)} -> ${displayValue(downloadData.localPath)} (${downloadData.filesPlanned} files, ${downloadData.foldersPlanned} folders, ${formatBytes(downloadData.bytesPlanned ?? 0)})\n`,
+        );
+        return;
+      }
+      process.stdout.write(
+        `[dry-run] Would download ${displayValue(downloadData.remotePath)} -> ${displayValue(downloadData.localPath)} (${formatBytes(downloadData.sizeBytes)})\n`,
+      );
+      return;
+    }
     if (downloadData.type === "folder") {
       process.stdout.write(
         `Downloaded ${displayValue(downloadData.remotePath)} -> ${displayValue(downloadData.localPath)} (${downloadData.filesDownloaded} files, ${downloadData.foldersCreated} folders, ${formatBytes(downloadData.bytesDownloaded ?? 0)})\n`,
@@ -238,7 +326,23 @@ function writeCommandSuccess(
   }
 
   if (command === "rename" || command === "move") {
-    const { path, newPath } = data as { path: string; newPath: string };
+    const { path, newPath, plannedAction } = data as {
+      path: string;
+      newPath: string;
+      plannedAction?: string;
+    };
+    if (result.action === "planned") {
+      if (plannedAction === "unchanged") {
+        const label = command === "rename" ? "Already named" : "Already in destination:";
+        process.stdout.write(`[dry-run] ${label} ${displayValue(path)}\n`);
+        return;
+      }
+      const plannedVerb = command === "rename" ? "rename" : "move";
+      process.stdout.write(
+        `[dry-run] Would ${plannedVerb} ${displayValue(path)} -> ${displayValue(newPath)}\n`,
+      );
+      return;
+    }
     if (result.action === "unchanged") {
       const label = command === "rename" ? "Already named" : "Already in destination:";
       process.stdout.write(`${label} ${displayValue(path)}\n`);
@@ -249,7 +353,20 @@ function writeCommandSuccess(
     return;
   }
 
-  const deleteData = data as { path: string; type: "file" | "folder" | null };
+  const deleteData = data as {
+    path: string;
+    type: "file" | "folder" | null;
+    plannedAction?: string;
+  };
+  if (result.action === "planned") {
+    if (deleteData.plannedAction === "already-absent") {
+      process.stdout.write(`[dry-run] Already absent: ${displayValue(deleteData.path)}\n`);
+      return;
+    }
+    const targetLabel = deleteData.type === "folder" ? "move folder to trash:" : "delete";
+    process.stdout.write(`[dry-run] Would ${targetLabel} ${displayValue(deleteData.path)}\n`);
+    return;
+  }
   if (result.action === "already-absent") {
     process.stdout.write(`Already absent: ${displayValue(deleteData.path)}\n`);
     return;
@@ -279,6 +396,8 @@ function normalizeMachineData(command: string, value: unknown): MachineData {
       sizeBytes?: number | null;
       modifiedAt?: string | null;
       reason?: string;
+      dryRun?: true;
+      plannedAction?: string;
     };
     if (data.type === "folder") return data;
     return {
@@ -287,6 +406,8 @@ function normalizeMachineData(command: string, value: unknown): MachineData {
       sizeBytes: data.sizeBytes ?? data.size ?? null,
       modifiedAt: normalizeModifiedAt(data.modifiedAt),
       ...(data.reason === undefined ? {} : { reason: data.reason }),
+      ...(data.dryRun === undefined ? {} : { dryRun: data.dryRun }),
+      ...(data.plannedAction === undefined ? {} : { plannedAction: data.plannedAction }),
     };
   }
   if (command === "download") {
@@ -301,6 +422,8 @@ function normalizeMachineData(command: string, value: unknown): MachineData {
       size?: number;
       sizeBytes?: number | null;
       modifiedAt?: string | null;
+      dryRun?: true;
+      plannedAction?: string;
     };
     if (data.type === "folder") return data;
     return {
@@ -309,10 +432,18 @@ function normalizeMachineData(command: string, value: unknown): MachineData {
       resourceId: data.resourceId ?? null,
       sizeBytes: data.sizeBytes ?? data.size ?? null,
       modifiedAt: normalizeModifiedAt(data.modifiedAt),
+      ...(data.dryRun === undefined ? {} : { dryRun: data.dryRun }),
+      ...(data.plannedAction === undefined ? {} : { plannedAction: data.plannedAction }),
     };
   }
   if (command === "delete") {
-    const data = value as { path: string; resourceId?: string | null; type?: string | null };
+    const data = value as {
+      path: string;
+      resourceId?: string | null;
+      type?: string | null;
+      dryRun?: true;
+      plannedAction?: string;
+    };
     let type: "file" | "folder" | null;
     if (data.type?.toLowerCase() === "folder") {
       type = "folder";
@@ -325,6 +456,8 @@ function normalizeMachineData(command: string, value: unknown): MachineData {
       path: data.path,
       resourceId: data.resourceId ?? null,
       type,
+      ...(data.dryRun === undefined ? {} : { dryRun: data.dryRun }),
+      ...(data.plannedAction === undefined ? {} : { plannedAction: data.plannedAction }),
     };
   }
   return value as MachineData;
@@ -538,6 +671,7 @@ export function createProgram(
         .option("--recursive", "Upload a local directory recursively")
         .option("--checkpoint <file>", "Create this exclusive recursive upload checkpoint")
         .option("--resume <file>", "Resume a recursive upload from an existing checkpoint")
+        .option("--dry-run", "Validate and preview the planned action without making changes")
         .action(
           async (
             localPath: string,
@@ -564,6 +698,7 @@ export function createProgram(
                   ...(options.recursive === undefined ? {} : { recursive: options.recursive }),
                   ...(options.checkpoint === undefined ? {} : { checkpoint: options.checkpoint }),
                   ...(options.resume === undefined ? {} : { resume: options.resume }),
+                  ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
                 },
                 { ...commandDependencies(runtime), signal: interrupt.signal },
               );
@@ -588,6 +723,7 @@ export function createProgram(
         .argument("[local-destination]", "Local file or directory destination")
         .option("--overwrite", "Atomically replace an existing regular local file")
         .option("--recursive", "Download a remote folder recursively")
+        .option("--dry-run", "Validate and preview the planned action without making changes")
         .action(
           async (
             remotePath: string,
@@ -611,6 +747,7 @@ export function createProgram(
                 {
                   ...(options.overwrite === undefined ? {} : { overwrite: options.overwrite }),
                   ...(options.recursive === undefined ? {} : { recursive: options.recursive }),
+                  ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
                 },
                 { ...commandDependencies(runtime), signal: interrupt.signal },
               );
@@ -633,6 +770,7 @@ export function createProgram(
         .description("Move a file or folder to MYBOX trash")
         .argument("<remote-path>", "Absolute remote path")
         .option("--ignore-missing", "Succeed when the remote path is already absent")
+        .option("--dry-run", "Validate and preview the planned action without making changes")
         .action(async (remotePath: string, options: DeleteCommandOptions) => {
           const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
@@ -644,7 +782,12 @@ export function createProgram(
           try {
             const result = await runDelete(
               remotePath,
-              options.ignoreMissing === undefined ? {} : { ignoreMissing: options.ignoreMissing },
+              {
+                ...(options.ignoreMissing === undefined
+                  ? {}
+                  : { ignoreMissing: options.ignoreMissing }),
+                ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }),
+              },
               { client: runtime.client, resolver: runtime.resolver },
             );
             runtime.events.finish();
@@ -664,7 +807,8 @@ export function createProgram(
         .description("Rename a remote file or folder in place")
         .argument("<remote-path>", "Absolute remote path")
         .argument("<new-name>", "New single path component")
-        .action(async (remotePath: string, newName: string, options: OutputOptions) => {
+        .option("--dry-run", "Validate and preview the planned action without making changes")
+        .action(async (remotePath: string, newName: string, options: RelocationCommandOptions) => {
           const effective = mergedOptions(program, options, env);
           const runtime = await runtimeForCommand(
             runtimeFactory,
@@ -673,10 +817,15 @@ export function createProgram(
             diagnosticSink,
           );
           try {
-            const result = await runRename(remotePath, newName, {
-              client: runtime.client,
-              resolver: runtime.resolver,
-            });
+            const result = await runRename(
+              remotePath,
+              newName,
+              {
+                client: runtime.client,
+                resolver: runtime.resolver,
+              },
+              options.dryRun === undefined ? {} : { dryRun: options.dryRun },
+            );
             runtime.events.finish();
             writeCommandSuccess("rename", result, effective, observer);
           } finally {
@@ -694,8 +843,13 @@ export function createProgram(
         .description("Move a remote file or folder into an existing directory")
         .argument("<remote-path>", "Absolute remote path")
         .argument("<destination-directory>", "Existing absolute remote directory, or /")
+        .option("--dry-run", "Validate and preview the planned action without making changes")
         .action(
-          async (remotePath: string, destinationDirectory: string, options: OutputOptions) => {
+          async (
+            remotePath: string,
+            destinationDirectory: string,
+            options: RelocationCommandOptions,
+          ) => {
             const effective = mergedOptions(program, options, env);
             const runtime = await runtimeForCommand(
               runtimeFactory,
@@ -704,10 +858,15 @@ export function createProgram(
               diagnosticSink,
             );
             try {
-              const result = await runMove(remotePath, destinationDirectory, {
-                client: runtime.client,
-                resolver: runtime.resolver,
-              });
+              const result = await runMove(
+                remotePath,
+                destinationDirectory,
+                {
+                  client: runtime.client,
+                  resolver: runtime.resolver,
+                },
+                options.dryRun === undefined ? {} : { dryRun: options.dryRun },
+              );
               runtime.events.finish();
               writeCommandSuccess("move", result, effective, observer);
             } finally {
@@ -716,6 +875,31 @@ export function createProgram(
           },
         ),
       "Moves one resource without renaming it and keeps the resource ID.\nThe destination must already exist; moving to / is allowed. A folder cannot move into itself or its descendant.\nA same-name resource in the destination fails with exit 5 before any mutation.",
+    ),
+  );
+
+  addPresentationOptions(
+    addContractHelp(
+      program
+        .command("status")
+        .description("Check authentication, plan limits, and storage quota")
+        .action(async (options: OutputOptions) => {
+          const effective = mergedOptions(program, options, env);
+          const runtime = await runtimeForCommand(
+            runtimeFactory,
+            "status",
+            effective,
+            diagnosticSink,
+          );
+          try {
+            const result = await runStatus({ config: runtime.config, client: runtime.client });
+            runtime.events.finish();
+            writeCommandSuccess("status", result, effective, observer);
+          } finally {
+            runtime.events.finish();
+          }
+        }),
+      "Verifies PAT authentication via GET /v1/drive/storage without exposing credentials and reports active plan rate limits and storage quota.",
     ),
   );
 
