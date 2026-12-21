@@ -22,9 +22,18 @@ const BOOLEAN_OPTIONS = new Set([
   "overwrite",
   "parents",
   "ignore-missing",
+  "reverse",
 ]);
 
-const VALUE_OPTIONS = new Set(["--diagnostic-log", "--tz", "--checkpoint", "--resume"]);
+const VALUE_OPTIONS = new Set([
+  "--diagnostic-log",
+  "--tz",
+  "--checkpoint",
+  "--resume",
+  "--type",
+  "--sort",
+  "--limit",
+]);
 const HELP_OR_VERSION_FLAGS = new Set(["--help", "-h", "--version", "-V"]);
 
 function isHelpOrVersion(argv: readonly string[]): boolean {

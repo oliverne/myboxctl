@@ -39,6 +39,9 @@
 생략 시 `/`의 direct children을 반환한다. file path면 resource 한 개를 같은 row shape로 반환한다. alias
 `ls`를 사용해도 JSON의 `command`는 `list`다. 부재는 exit 4다. `--tz <IANA|UTC>`는 human 출력의
 수정 시각 시간대를 지정하며 JSON의 `modifiedAt`(UTC)에는 영향을 주지 않는다.
+`--type <file|folder>`, `--sort <name|modified|size>`, `--reverse`, `--limit <n>`(양의 정수)을
+지원한다. 정렬은 항상 folder 우선·`null` 끝 배치를 유지하며, JSON `data`는 `totalCount`(필터 후
+전체 건수)와 `truncated`를 항상 포함한다.
 
 ### `info <remote-path>`
 

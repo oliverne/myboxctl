@@ -60,7 +60,8 @@ myboxctl delete /agents/output/report.md
   are not supported.
 - `rename` and `move` keep the resource ID and abort before mutating on name collisions.
 - Human `list`/`info` timestamps use local time (override with `--tz`, `MYBOX_TIMEZONE`, or
-  `config.json` `timezone`); `--json` always returns UTC ISO 8601.
+  `config.json` `timezone`); `--json` always returns UTC ISO 8601. `list` also supports
+  `--type <file|folder>`, `--sort <name|modified|size>`, `--reverse`, and `--limit <n>`.
 
 ## Automation & Agent Skill
 

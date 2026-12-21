@@ -56,6 +56,25 @@ describe("diagnostic log", () => {
       command: "info",
       skip: false,
     });
+    expect(
+      parseDiagnosticBootstrap([
+        "node",
+        "cli",
+        "list",
+        "--type",
+        "file",
+        "--sort",
+        "modified",
+        "--reverse",
+        "--limit",
+        "10",
+        "/docs",
+      ]),
+    ).toMatchObject({
+      command: "list",
+      options: { reverse: true },
+      skip: false,
+    });
   });
 
   test("writes ordered sanitized JSONL records with exclusive creation", async () => {
@@ -232,8 +251,8 @@ describe("diagnostic log", () => {
     expect(parseDiagnosticBootstrap(["node", "cli", "--bogus"], { MYBOX_JSON: "1" })).toMatchObject(
       { skip: true, options: { json: true } },
     );
-    expect(
-      parseDiagnosticBootstrap(["node", "cli", "--bogus"], { MYBOX_JSON: "1" }),
-    ).toMatchObject({ skip: true, options: { json: true } });
+    expect(parseDiagnosticBootstrap(["node", "cli", "--bogus"], { MYBOX_JSON: "1" })).toMatchObject(
+      { skip: true, options: { json: true } },
+    );
   });
 });

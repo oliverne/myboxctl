@@ -141,6 +141,15 @@ MYBOX API 오류는 서버 응답 `code`를 전달하며, 로컬/도메인 오�
 경로를 생략하면 `/`의 direct children을 표시한다. 대상이 file이면 해당 resource 한 개를 같은 row
 shape로 반환한다. missing은 exit 4다. JSON의 `command`는 alias를 사용해도 항상 `list`다.
 
+- `--type <file|folder>`: 지정한 종류만 필터링한다. 그 외 값은 exit 2다.
+- `--sort <name|modified|size>`: 항상 folder 그룹 우선·file 그룹 후순위를 유지한 채 각 그룹 내부를
+  정렬한다(`null`은 항상 그룹 끝). 동률이면 `name` → `resourceId` code-point 오름차순으로 tie-break한다.
+- `--reverse`: 그룹 내 주 정렬 키의 비교 방향만 반전한다(folder 우선·`null` 끝 배치는 유지).
+- `--limit <n>`: 양의 정수(`>= 1`)개만 반환한다. `0`, 음수, 비정수는 exit 2다.
+- JSON `data`는 `path`, `resources`, `totalCount`(필터 적용 후·`--limit` 적용 전 개수),
+  `truncated`(`resources.length < totalCount`)를 항상 포함한다.
+- human 출력은 `--limit`으로 절단된 경우 하단에 `N of M items` 형태로 전체 건수를 표시한다.
+
 ### `info <remote-path>`
 
 file 또는 folder의 정보를 반환한다. `/`는 `resourceId: null`, `sizeBytes: null`, `modifiedAt: null`인

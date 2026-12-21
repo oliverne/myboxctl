@@ -249,7 +249,11 @@ describe("read command subprocess contract", () => {
 
     expect(result.exitCode).toBe(0);
     const output = JSON.parse(result.stdout) as {
-      data: { resources: Array<{ name: string; path: string }> };
+      data: {
+        resources: Array<{ name: string; path: string }>;
+        totalCount: number;
+        truncated: boolean;
+      };
     };
     expect(output.data.resources.map((item) => item.name)).toEqual([
       "Alpha",
@@ -263,6 +267,103 @@ describe("read command subprocess contract", () => {
       "/a.txt",
       "/z.txt",
     ]);
+    expect(output.data.totalCount).toBe(4);
+    expect(output.data.truncated).toBe(false);
+  });
+
+  test("list supports --type, --sort, --reverse, and --limit in JSON and human output", async () => {
+    const server = await createFakeHttpServer({
+      handler: (request: RecordedRequest) => {
+        if (request.path === "/v1/drive/resources") {
+          return {
+            body: page([
+              {
+                resourceId: "f1",
+                name: "old.txt",
+                type: "file",
+                size: 10,
+                modifiedAt: "2026-09-01T00:00:00Z",
+              },
+              {
+                resourceId: "f2",
+                name: "new.txt",
+                type: "file",
+                size: 30,
+                modifiedAt: "2026-09-03T00:00:00Z",
+              },
+              {
+                resourceId: "f3",
+                name: "mid.txt",
+                type: "file",
+                size: 20,
+                modifiedAt: "2026-09-02T00:00:00Z",
+              },
+              {
+                resourceId: "d1",
+                name: "Docs",
+                type: "folder",
+                modifiedAt: "2026-09-04T00:00:00Z",
+              },
+            ]),
+          };
+        }
+        return { status: 500, body: { code: "UNEXPECTED", message: "unexpected request" } };
+      },
+    });
+    servers.push(server);
+
+    const jsonFiltered = await runCli(
+      ["list", "/", "--type", "file", "--sort", "modified", "--reverse", "--limit", "2", "--json"],
+      server.baseUrl,
+    );
+    expect(jsonFiltered.exitCode).toBe(0);
+    expect(JSON.parse(jsonFiltered.stdout)).toMatchObject({
+      ok: true,
+      schemaVersion: 1,
+      command: "list",
+      action: "listed",
+      data: {
+        path: "/",
+        totalCount: 3,
+        truncated: true,
+        resources: [
+          { name: "new.txt", type: "file" },
+          { name: "mid.txt", type: "file" },
+        ],
+      },
+    });
+
+    const humanTruncated = await runCli(
+      ["list", "/", "--type", "file", "--sort", "size", "--limit", "2"],
+      server.baseUrl,
+    );
+    expect(humanTruncated.exitCode).toBe(0);
+    expect(humanTruncated.stdout).toContain("2 of 3 items\n");
+  });
+
+  test.each([
+    ["--type", "symlink"],
+    ["--sort", "created"],
+    ["--limit", "0"],
+    ["--limit", "-2"],
+    ["--limit", "abc"],
+  ])("list rejects invalid %s %s before any HTTP call with exit 2", async (flag, value) => {
+    const server = await createFakeHttpServer({
+      handler: () => ({
+        status: 500,
+        body: { code: "UNEXPECTED", message: "no request expected" },
+      }),
+    });
+    servers.push(server);
+
+    const result = await runCli(["list", "/", flag, value, "--json"], server.baseUrl);
+    expect(result.exitCode).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ok: false,
+      command: "list",
+      error: { kind: "invalid-arguments" },
+    });
+    expect(server.requests).toHaveLength(0);
   });
 
   test("human list output explains columns and empty results", async () => {

@@ -21,7 +21,7 @@ import {
 import { runDelete } from "./features/delete.ts";
 import { runDownloadCommand } from "./features/download-command.ts";
 import { runInfo } from "./features/info.ts";
-import { runList } from "./features/list.ts";
+import { parseListOptions, runList } from "./features/list.ts";
 import { runMkdir } from "./features/mkdir.ts";
 import { runMove } from "./features/move.ts";
 import { runRename } from "./features/rename.ts";
@@ -69,6 +69,12 @@ type UploadCommandOptions = OutputOptions & {
   resume?: string;
 };
 type ReadCommandOptions = OutputOptions & { tz?: string };
+type ListCommandOptions = ReadCommandOptions & {
+  type?: string;
+  sort?: string;
+  reverse?: boolean;
+  limit?: string;
+};
 type MkdirCommandOptions = OutputOptions & { parents?: boolean };
 type DeleteCommandOptions = OutputOptions & { ignoreMissing?: boolean };
 type DownloadCommandOptions = OutputOptions & { overwrite?: boolean; recursive?: boolean };
@@ -133,17 +139,22 @@ function writeCommandSuccess(
     const listData = data as {
       path: string;
       resources: Array<Record<string, unknown>>;
+      totalCount?: number;
+      truncated?: boolean;
     };
     if (listData.resources.length === 0) {
       process.stdout.write(`No items in ${displayValue(listData.path)}.\n`);
       return;
     }
-    const itemLabel = listData.resources.length === 1 ? "item" : "items";
+    const summary =
+      listData.truncated === true && typeof listData.totalCount === "number"
+        ? `${listData.resources.length} of ${listData.totalCount} items`
+        : `${listData.resources.length} ${listData.resources.length === 1 ? "item" : "items"}`;
     process.stdout.write(
       `${renderResourceTable(listData.resources, {
         ...(humanOptions?.timeZone === undefined ? {} : { timeZone: humanOptions.timeZone }),
         color,
-      })}\n${listData.resources.length} ${itemLabel}\n`,
+      })}\n${summary}\n`,
     );
     return;
   }
@@ -418,8 +429,13 @@ export function createProgram(
         .description("List a file or directory (default: /)")
         .argument("[remote-path]", "Absolute remote path", "/")
         .option("--tz <timezone>", "Timezone for human-readable timestamps (IANA name or UTC)")
-        .action(async (remotePath: string, options: ReadCommandOptions) => {
+        .option("--type <type>", "Filter by resource type (file or folder)")
+        .option("--sort <field>", "Sort within groups by name, modified, or size")
+        .option("--reverse", "Reverse primary sort order within each group")
+        .option("--limit <n>", "Maximum number of items to return")
+        .action(async (remotePath: string, options: ListCommandOptions) => {
           const effective = mergedOptions(program, options, env);
+          const listOptions = parseListOptions(options);
           const runtime = await runtimeForCommand(
             runtimeFactory,
             "list",
@@ -427,7 +443,7 @@ export function createProgram(
             diagnosticSink,
           );
           try {
-            const result = await runList(remotePath, runtime.resolver);
+            const result = await runList(remotePath, runtime.resolver, listOptions);
             runtime.events.finish();
             const timeZone = effective.tz ?? runtime.config.timezone ?? undefined;
             writeCommandSuccess(
@@ -441,7 +457,7 @@ export function createProgram(
             runtime.events.finish();
           }
         }),
-      "Lists direct children, or one row when the path is a file. Missing paths fail with exit 4.\nThe default path is /. Alias: ls.",
+      "Lists direct children, or one row when the path is a file. Missing paths fail with exit 4.\nSupports --type, --sort, --reverse, and --limit; JSON data includes totalCount and truncated.\nThe default path is /. Alias: ls.",
     ),
   );
 
