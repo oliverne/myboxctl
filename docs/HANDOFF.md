@@ -8,13 +8,14 @@ Phase 00–20 및 **Phase 23–26** 구현을 완료했다. 미구현 Phase 21�
 ## 현재 상태
 
 - 작업 경로: `/Users/oliverne/Projects/myboxctl`
-- 작업 브랜치: `main` (`HEAD` `43d8773` 기반 Phase 26 워킹 트리 변경; `git push` 미실행)
+- 작업 브랜치: `main` (`98a9091` 기준 `v0.5.0` 배포 완료)
 - Phase 00–20, 23–26: `complete`
 - Phase 21–22: `pending` (보류)
-- 현재 npm `latest`: `@oliverne/myboxctl@0.4.2` (Phase 19–20, 23–26 변경분은 미배포; OIDC
-  Trusted Publishing + GitHub Release 자동 생성 사용)
+- 현재 npm `latest`: `@oliverne/myboxctl@0.5.0` (tag `v0.5.0` → `98a9091`; `publish-npm.yml` run
+  `51066704786`, `slsa.dev/provenance/v1`·GitHub Release `v0.5.0`·설치 smoke 확인 완료; CI run
+  `51060732971` Ubuntu 24.04/Windows 통과, `macos-latest`는 러너 용량 대기 타임아웃으로 스킵)
 - 최신 로컬 검증(Phase 26 완료 기준): `bun run format`, `bun run check` 410 pass / 58 skip(opt-in
-  live/probe) / 0 fail, `git diff --check` 통과
+  live/probe) / 0 fail, `git diff --check` 통과 (`ensure-dir.test.ts` live 재실행 `123.01s` pass)
 
 ## 구현된 현재 계약
 

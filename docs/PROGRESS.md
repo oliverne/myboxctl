@@ -9,9 +9,8 @@
 - 활성 구현 phase: 없음 (미구현 Phase 21–22는 보류)
 - 다음 후보 phase: 보류된 `Phase 21 stdin Upload` / `Phase 22 Homebrew Tap` 또는 릴리스 준비
 - 전체 상태: `in_progress`
-- 배포: npm(Node 기반) 단독 배포를 사용한다. 현재 npm `latest`는 `v0.4.2`(AppleDouble `._` 제외
-  보정 포함, commit `fdcdfc1`)이며, Phase 19–20, 23–26 변경분은 `main`에 반영되어 있다. Phase 22에서
-  standalone 부활 없이 Node 기반 Homebrew tap을 계획한다.
+- 배포: npm(Node 기반) 단독 배포를 사용한다. 현재 npm `latest`는 `v0.5.0`(commit `98a9091`,
+  Phase 19–20·23–26 포함)이며, Phase 22에서 standalone 부활 없이 Node 기반 Homebrew tap을 계획한다.
 - npm 배포 인증: GitHub Actions OIDC Trusted Publishing으로 전환 완료(기존 `NPM_TOKEN`과 로컬
   `_authToken` 폐기). 배포는 `.github/workflows/publish-npm.yml` OIDC 경로로만 수행한다.
 - 최신 로컬 검사(Phase 26 구현 후): `bun run check` 410 pass, 58 skip(opt-in live/probe), 0 fail;
@@ -61,11 +60,16 @@
   120.95s)을 포함해 `/myboxctl-integration-test/` 아래 unique child만 사용하는 live acceptance를
   통과했다. `rename`/`move`의 live root destination `/` 실이동과 429/응답 유실 reconcile은 fake HTTP
   test로만 검증했다.
-- release: `v0.4.0`~`v0.4.2`가 OIDC publish와 GitHub Release 검증·설치 smoke를 완료했다.
+- release: `v0.4.0`~`v0.5.0`이 OIDC publish와 GitHub Release 검증·설치 smoke를 완료했다.
+  `v0.5.0`(tag `v0.5.0` → `98a9091`): `ensure-dir.test.ts` live 재실행 통과(`123.01s`), CI run
+  `51060732971`(Ubuntu 24.04·Windows 통과, `macos-latest`는 러너 용량 큐 타임아웃으로 사용자 승인 하에
+  스킵하고 로컬 macOS `bun run check` 410 pass로 대체), `publish-npm.yml` run `51066704786`
+  (`publish` 46s·`release` 9s success), `slsa.dev/provenance/v1`·GitHub Release·임시 prefix 설치
+  smoke(`0.5.0`) 확인 완료.
 
 ## 다음 작업
 
-1. 보류된 `Phase 21 stdin Upload` / `Phase 22 Homebrew Tap` 재개 또는 릴리스(`v0.5.0` 등) 준비.
+1. 보류된 `Phase 21 stdin Upload` / `Phase 22 Homebrew Tap` 재개.
 
 ## 상태 변경 규칙
 
