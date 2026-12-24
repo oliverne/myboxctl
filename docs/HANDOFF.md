@@ -2,20 +2,24 @@
 
 ## 인수 목적
 
-Phase 00–20 및 **Phase 23–26** 구현을 완료했다. 미구현 Phase 21–22는 보류 상태이며,
-전체 phase 상태와 상세 검증 수치는 [`PROGRESS.md`](PROGRESS.md)가 소유한다.
+**Phase 21**(`stdin Upload`) 로컬 구현, 단위/HTTP/CLI/Node launcher 테스트, 로컬 macOS
+`local-transfer-contract` 대체 검증, 실제 MYBOX stdin 단독 live acceptance 및 `v0.6.0` 릴리스
+노트 준비를 완료했다. push 후 Ubuntu/Windows CI 확인이 남았으며, 전체 phase 상태와 상세 검증 수치는
+[`PROGRESS.md`](PROGRESS.md)가 소유한다.
 
 ## 현재 상태
 
 - 작업 경로: `/Users/oliverne/Projects/myboxctl`
 - 작업 브랜치: `main` (`98a9091` 기준 `v0.5.0` 배포 완료)
 - Phase 00–20, 23–26: `complete`
-- Phase 21–22: `pending` (보류)
+- Phase 21: `in_progress` (로컬 검증·macOS 대체 검증·live stdin acceptance·`v0.6.0` 노트 준비 완료, Ubuntu/Windows CI 대기)
+- Phase 22: `pending` (보류)
 - 현재 npm `latest`: `@oliverne/myboxctl@0.5.0` (tag `v0.5.0` → `98a9091`; `publish-npm.yml` run
   `51066704786`, `slsa.dev/provenance/v1`·GitHub Release `v0.5.0`·설치 smoke 확인 완료; CI run
   `51060732971` Ubuntu 24.04/Windows 통과, `macos-latest`는 러너 용량 대기 타임아웃으로 스킵)
-- 최신 로컬 검증(Phase 26 완료 기준): `bun run format`, `bun run check` 410 pass / 58 skip(opt-in
-  live/probe) / 0 fail, `git diff --check` 통과 (`ensure-dir.test.ts` live 재실행 `123.01s` pass)
+- 최신 로컬 검증(Phase 21 구현 기준): `bun run format`, `bun run check` 429 pass / 59 skip(opt-in
+  live/probe) / 0 fail, 로컬 macOS `local-transfer-contract` 129 pass / 0 fail, `verify:release-notes -- --tag v0.6.0` 통과,
+  `git diff --check` 통과; live stdin acceptance(`upload.test.ts` `-t "uploads a small stdin stream"`) 1 pass(64.85s)
 
 ## 구현된 현재 계약
 
@@ -37,12 +41,14 @@ canonical command는 `status`, `list`(`ls`), `info`, `mkdir`, `upload`, `downloa
 - Agent error contract & ergonomics (Phase 24): `PAT_MISSING`/`CONFIG_INVALID`/`LOCAL_FILE_EXISTS`/`RECURSIVE_REQUIRED`/`DESTINATION_DIR_MISSING`/`DESTINATION_NOT_DIRECTORY`/`TARGET_IS_DIRECTORY`/`TARGET_IS_FILE`/`ROOT_OPERATION_FORBIDDEN` 도메인 `error.code` 일관화(`ConfigError`·`normalizeError` 보존 포함), `MYBOX_JSON=1` 단일 `resolveJsonMode`, `CommandName`/`commandFromArgv`/`parseDiagnosticBootstrap`/`cli-contract.md`·스킬 문서 정리.
 - List filtering, sorting & context bounds (Phase 25): `list --type <file|folder> --sort <name|modified|size> --reverse --limit <n>`(folder 우선·`null` 끝 배치·`name`→`resourceId` tie-breaker 유지), JSON `data.totalCount`/`data.truncated` 상시 additive 필드 및 human `N of M items` 요약 제공.
 - Read-only preflight (Phase 26): `status [--json]`(`authenticated`, `plan`, `rateLimits`, `storage`, `diagnosticsOnError`; `downloadUrlsPerDay` 비마스킹 수정 포함) 및 `upload`/`download`/`delete`/`rename`/`move` `--dry-run`(`action: "planned"`, `data.dryRun: true`, `data.plannedAction`, 원격 mutation/`runEnsureDir`/`createDownloadUrl`/로컬 파일·checkpoint 생성 0회, `--checkpoint`/`--resume` 조합 exit 2 거부).
+- stdin 업로드 (`upload - <remote-file>`): `STDIN_IS_TTY`/`STDIN_INTERRUPTED` 차단, preflight 우선 검증(실제 `--mkdir` 폴더 생성과 기존 파일 상세 비교는 spool EOF 후), `0600` exclusive temp spool(`wx+`) 및 정리 실패 시 `upload.spool-cleanup-failed` 경고 발행, `--dry-run` 시 temp 파일 없이 바이트 계측.
 
 ## 계획된 후속 로드맵
 
-1. _(보류)_ **Phase 21** ([`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)) / **Phase 22**
-   ([`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)): 별도 요청 시 재개.
-2. 필요 시 `docs/releases/vX.Y.Z.md` 작성 후 OIDC npm 배포 및 GitHub Release 생성(별도 승인 필요).
+1. **Phase 21** ([`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)): 커밋·푸시 후 Ubuntu/Windows CI
+   확인 뒤 `complete` 전환 및 `v0.6.0` OIDC 배포.
+2. _(보류)_ **Phase 22** ([`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)): 별도 요청 시 재개.
+3. 필요 시 `docs/releases/vX.Y.Z.md` 작성 후 OIDC npm 배포 및 GitHub Release 생성(별도 승인 필요).
 
 ## 검증과 안전 경계
 
