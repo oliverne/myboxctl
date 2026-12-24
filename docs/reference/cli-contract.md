@@ -133,6 +133,8 @@ MYBOX API 오류는 서버 응답 `code`를 전달하며, 로컬/도메인 오�
 | `DOWNLOAD_CONTENT_FAILED`      | signed download URL 본문 스트림 수신 실패                                                                                   |
 | `RATE_LIMIT_STATE_UNAVAILABLE` | 공유 rate limit 상태 파일 접근/잠금 실패                                                                                    |
 | `CHECKPOINT_*` / `RESUME_*`    | 재귀 업로드 checkpoint 생성·잠금·재개 검증·불확실성 오류                                                                    |
+| `STDIN_IS_TTY`                 | `upload -`를 파이프/리다이렉션 없이 interactive TTY에서 실행함                                                              |
+| `STDIN_INTERRUPTED`            | `upload -` 스트림 읽기 중 `SIGINT`/abort로 중단됨                                                                           |
 | `API_RESPONSE_INVALID`         | MYBOX API 응답 스키마 또는 계약 불일치                                                                                      |
 
 ## 명령
@@ -167,6 +169,11 @@ root folder다. missing은 성공 결과가 아니라 exit 4 failure다.
 기존 directory destination에는 local basename을 붙이고, destination을 생략하거나 `/`를 주면
 `/<local-basename>`을 사용한다. trailing `/`는 directory intent다. intent가 있는 missing directory는
 `--mkdir` 없이는 exit 4이며, intent가 없는 missing path는 정확한 새 file path다.
+
+`<local-path>`가 정확히 `-`이면 stdin upload 모드로 동작하며, `<remote-file>` exact file destination이
+필수다(생략, `/`, trailing `/` 거부). interactive TTY(`STDIN_IS_TTY`)와 `--recursive`, `--checkpoint`,
+`--resume` 조합은 exit 2로 거부한다. stdin은 OS 임시 파일(`0600`)에 bounded-memory로 spool한 뒤 기존
+upload 정책(`--mkdir`, `--force`, `--dry-run`, `maxFileBytes`)을 적용하고 종료 시 임시 파일을 정리한다.
 
 size와 modified time을 비교하는 안전한 조건부 업로드다. 같은 metadata는 `skipped`, local이 변경되었거나
 없으면 `uploaded`/`overwritten`, remote가 tolerance(2초)를 넘어 더 최신이면 `REMOTE_NEWER` conflict다.

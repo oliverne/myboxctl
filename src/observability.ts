@@ -40,6 +40,7 @@ export type ObservabilityEventInput =
       }
     >
   | EventBase<"upload.resume", { offset: number; totalBytes: number }>
+  | EventBase<"upload.spool-cleanup-failed", { code: string }>
   | EventBase<
       "download.transfer-started" | "download.transfer-progress" | "download.transfer-completed",
       {

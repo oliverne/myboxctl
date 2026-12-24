@@ -105,6 +105,9 @@ function humanEvent(
       `resuming upload from ${formatBytes(event.data.offset)} of ${formatBytes(event.data.totalBytes)}.`,
     );
   }
+  if (event.event === "upload.spool-cleanup-failed") {
+    return warn(`temporary stdin spool file cleanup failed (${event.data.code}).`);
+  }
   if (event.event === "upload.stage-started") {
     return `Upload ${event.data.stage} started.`;
   }

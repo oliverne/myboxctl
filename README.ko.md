@@ -42,6 +42,8 @@ myboxctl list /agents
 myboxctl info /agents/report.md
 myboxctl mkdir -p /agents/output
 myboxctl upload ./report.md /agents/output/ --mkdir
+printf 'hello\n' | myboxctl upload - /agents/output/hello.txt --mkdir
+tar -czf - ./reports | myboxctl upload - /agents/backups/reports.tar.gz --mkdir
 myboxctl download /agents/output/report.md ./report.md
 myboxctl upload ./reports /agents/ --recursive --mkdir
 myboxctl download /agents/reports ./reports-copy --recursive

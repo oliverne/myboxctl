@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -393,4 +393,124 @@ describe("npm package", () => {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  test("Node launcher streams piped stdin upload and cleans temp spool files", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "myboxctl-npm-stdin-"));
+    const distPath = join(directory, "cli.js");
+    const outDir = join(directory, "package");
+    const spoolTempDir = join(directory, "spool-tmp");
+    await mkdir(spoolTempDir, { recursive: true });
+    const rateLimitStatePath = join(directory, "rate-limit.json");
+
+    let server: FakeHttpServer | undefined;
+    try {
+      server = await createFakeHttpServer({
+        handler: (request: RecordedRequest) => {
+          if (request.path === "/v1/drive/storage") {
+            return { body: storageResponse() };
+          }
+          if (request.path.startsWith("/v1/search/resources/")) {
+            return { body: searchPage() };
+          }
+          if (request.path === "/v1/drive/files") {
+            return {
+              status: 201,
+              body: { uploadUrl: `${server?.baseUrl}/storage/upload`, offset: 0 },
+            };
+          }
+          if (request.path === "/storage/upload") {
+            return { body: { resourceId: "file-stdin", name: "piped.txt", fileSize: 11 } };
+          }
+          if (request.path === "/v1/drive/resources/file-stdin") {
+            return {
+              body: {
+                resourceId: "file-stdin",
+                parentId: "root",
+                name: "piped.txt",
+                type: "file",
+                size: 11,
+                createdAt: "2026-12-24T12:00:00Z",
+                modifiedAt: "2026-12-24T12:00:00Z",
+                accessedAt: "2026-12-24T12:00:00Z",
+                isFavorite: false,
+                isHidden: false,
+                lastModifiedBy: "tester",
+              },
+            };
+          }
+          return { status: 500, body: { code: "UNEXPECTED", message: "unexpected request" } };
+        },
+      });
+
+      const build = Bun.spawn(
+        ["bun", "run", "scripts/build.ts", "--version", "1.2.3", "--outfile", distPath],
+        { stdout: "ignore", stderr: "pipe" },
+      );
+      const [buildStderr, buildExitCode] = await Promise.all([output(build.stderr), build.exited]);
+      expect(buildExitCode).toBe(0);
+      expect(buildStderr).toBe("");
+
+      const prepare = Bun.spawn(
+        [
+          "bun",
+          "run",
+          "scripts/prepare-npm.ts",
+          "--version",
+          "1.2.3",
+          "--dist",
+          distPath,
+          "--outdir",
+          outDir,
+        ],
+        { stdout: "ignore", stderr: "pipe" },
+      );
+      const [prepareStderr, prepareExitCode] = await Promise.all([
+        output(prepare.stderr),
+        prepare.exited,
+      ]);
+      expect(prepareExitCode).toBe(0);
+      expect(prepareStderr).toBe("");
+
+      const launcher = Bun.spawn(
+        ["node", join(outDir, "bin", "myboxctl.js"), "upload", "-", "/piped.txt", "--json"],
+        {
+          env: {
+            ...process.env,
+            MYBOX_PAT: "test-pat",
+            MYBOX_BASE_URL: server.baseUrl,
+            MYBOX_TIMEOUT_MS: "5000",
+            MYBOX_RATE_LIMIT_STATE_PATH: rateLimitStatePath,
+            TMPDIR: spoolTempDir,
+            TEMP: spoolTempDir,
+            TMP: spoolTempDir,
+          },
+          stdin: new TextEncoder().encode("piped-hello"),
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const [stdout, stderr, exitCode] = await Promise.all([
+        output(launcher.stdout),
+        output(launcher.stderr),
+        launcher.exited,
+      ]);
+
+      expect(exitCode).toBe(0);
+      expect(stderr).toBe("");
+      expect(JSON.parse(stdout)).toMatchObject({
+        schemaVersion: 1,
+        ok: true,
+        command: "upload",
+        action: "uploaded",
+        data: { path: "/piped.txt", resourceId: "file-stdin", sizeBytes: 11 },
+      });
+      expect(
+        server.requests.find((request) => request.path === "/storage/upload")?.bodyText,
+      ).toContain("piped-hello\r\n--");
+      expect(await readdir(spoolTempDir)).toEqual([]);
+    } finally {
+      server?.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

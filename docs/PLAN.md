@@ -403,11 +403,9 @@ commit/push, tag push와 npm/GitHub publish의 기존 승인 경계는 유지한
 - 불확실한 in-flight mutation은 POST를 반복하지 않고 `api-unavailable`/`RESUME_UNCERTAIN`으로 중단
 - recursive download resume, 병렬 전송, tree rollback과 sync는 제외
 
-### Phase 21 — stdin Upload (보류)
+### Phase 21 — stdin Upload
 
 문서: [`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)
-
-현재 보류 상태이며, 별도 요청 또는 Phase 23–26 완료 후 재개한다.
 
 stdin의 unknown-size byte stream을 임시 regular file에 bounded-memory로 spool한 뒤 기존 upload core로
 단일 remote file에 전송한다.

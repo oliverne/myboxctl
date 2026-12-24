@@ -46,6 +46,7 @@ myboxctl mkdir --parents '/agents/output' --json
 
 # 파일 업로드와 다운로드
 myboxctl upload './report.md' '/agents/output/' --mkdir --json
+printf 'hello\n' | myboxctl upload - '/agents/output/hello.txt' --mkdir --json
 myboxctl download '/agents/output/report.md' './report.md' --json
 
 # 폴더 전체 전송: 기존 destination tree와 병합하지 않음

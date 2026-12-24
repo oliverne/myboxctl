@@ -151,7 +151,9 @@ jobs:
           test/cli/diagnostics.test.ts
           test/cli/failure-diagnostics.test.ts
           src/local/download-file.test.ts
+          src/local/stdin-spool.test.ts
           src/features/download.test.ts
+          src/features/stdin-upload.test.ts
           test/http/upload.test.ts
           test/http/download.test.ts
           test/cli/upload.test.ts

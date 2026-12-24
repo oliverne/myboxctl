@@ -2,6 +2,7 @@ import type { Stats } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 
 import { apiResponseError, DomainError, normalizeError } from "../errors.ts";
+import type { StdinInput } from "../local/stdin-spool.ts";
 import type { CreateUploadInput, MyboxClient } from "../mybox/client.ts";
 import type { UploadContentResponse } from "../mybox/contract.ts";
 import type { MyboxUploader } from "../mybox/upload.ts";
@@ -23,6 +24,8 @@ export type UploadDependencies = {
   eventSink?: EventSink;
   now?: () => number;
   signal?: AbortSignal;
+  stdin?: StdinInput;
+  tempDir?: string;
 };
 
 export type UploadData = {
@@ -39,6 +42,8 @@ export type UploadResult = {
 
 export type UploadExecutionHints = {
   parentId?: string;
+  maxFileBytes?: number;
+  openedFile?: { handle: FileHandle; stats: Stats };
   expectedFile?: { dev: number; ino: number; size: number; mtimeMs: number };
 };
 
@@ -272,7 +277,8 @@ export async function runUpload(
       );
     }
   }
-  const local = await openLocalFile(localPath);
+  const ownsHandle = hints.openedFile === undefined;
+  const local = hints.openedFile ?? (await openLocalFile(localPath));
   try {
     if (hints.expectedFile !== undefined && !matchesExpectedFile(local.stats, hints.expectedFile)) {
       throw new DomainError(
@@ -280,7 +286,17 @@ export async function runUpload(
         "The local upload file changed after the tree manifest was built.",
       );
     }
-    await assertWithinStorageLimit(local.stats.size, dependencies.client);
+    if (hints.maxFileBytes !== undefined) {
+      if (local.stats.size > hints.maxFileBytes) {
+        throw new DomainError(
+          "invalid-arguments",
+          "The local upload file exceeds the MYBOX maximum file size.",
+          { code: "FILE_TOO_LARGE" },
+        );
+      }
+    } else {
+      await assertWithinStorageLimit(local.stats.size, dependencies.client);
+    }
     const parentId =
       hints.parentId ?? (await resolveParentId(target, options, dependencies.resolver));
     const existing = targetResolution ?? (await dependencies.resolver.resolveForMutation(target));
@@ -409,7 +425,9 @@ export async function runUpload(
 
     return { action, data };
   } finally {
-    await local.handle.close();
+    if (ownsHandle) {
+      await local.handle.close();
+    }
   }
 }
 

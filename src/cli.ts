@@ -663,8 +663,8 @@ export function createProgram(
     addContractHelp(
       program
         .command("upload")
-        .description("Upload a file or recursive folder tree")
-        .argument("<local-path>", "Local regular file or directory")
+        .description("Upload a file, stdin stream (-), or recursive folder tree")
+        .argument("<local-path>", "Local regular file, directory, or - for stdin")
         .argument("[remote-destination]", "Remote file or directory destination (default: /)")
         .option("--force", "Overwrite regardless of file metadata")
         .option("--mkdir", "Create a missing remote directory destination or parent")
@@ -710,7 +710,7 @@ export function createProgram(
             }
           },
         ),
-      "Destination defaults to / and uses the local basename. An existing directory also gets the basename.\nA trailing / means directory intent; a missing intended directory needs --mkdir.\nMetadata (size + modified time) is compared: matching files are skipped, newer remote files conflict, and --force overrides.\n--checkpoint creates an exclusive JSON resume checkpoint; --resume continues it after verifying local and remote state, and only checkpoint-owned entries are skipped.\nUse --json for one result envelope or --json --verbose for JSON Lines progress on stderr.",
+      "Destination defaults to / and uses the local basename. An existing directory also gets the basename.\nA trailing / means directory intent; a missing intended directory needs --mkdir.\nUse - as <local-path> with an exact <remote-file> destination (non-TTY, without --recursive) to upload from stdin.\nMetadata (size + modified time) is compared: matching files are skipped, newer remote files conflict, and --force overrides.\n--checkpoint creates an exclusive JSON resume checkpoint; --resume continues it after verifying local and remote state, and only checkpoint-owned entries are skipped.\nUse --json for one result envelope or --json --verbose for JSON Lines progress on stderr.",
     ),
   );
 

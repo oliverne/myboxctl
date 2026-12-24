@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
 
 import { apiResponseError, DomainError } from "../../errors.ts";
@@ -9,6 +10,7 @@ import {
   runUpload,
   type UploadData,
   type UploadDependencies,
+  type UploadExecutionHints,
 } from "../upload.ts";
 import { decidePut, type PutReason } from "./decision.ts";
 
@@ -75,11 +77,19 @@ function remoteModifiedAtMs(detail: ResourceDetail): number {
   return value;
 }
 
+export type PutExecutionHints = {
+  maxFileBytes?: number;
+  localSource?:
+    | { kind: "opened-handle"; handle: FileHandle; stats: Stats }
+    | { kind: "measured"; size: number; modifiedAtMs: number };
+};
+
 export async function runPut(
   localPath: string,
   remotePath: string,
   options: PutOptions,
   dependencies: UploadDependencies,
+  hints: PutExecutionHints = {},
 ): Promise<PutResult> {
   const target = parseRemotePath(remotePath);
   if (target.kind === "root") {
@@ -88,7 +98,17 @@ export async function runPut(
     });
   }
 
-  const local = await readLocalMetadata(localPath);
+  let local: { size: number; modifiedAtMs: number };
+  if (hints.localSource === undefined) {
+    local = await readLocalMetadata(localPath);
+  } else if (hints.localSource.kind === "measured") {
+    local = { size: hints.localSource.size, modifiedAtMs: hints.localSource.modifiedAtMs };
+  } else {
+    local = {
+      size: hints.localSource.stats.size,
+      modifiedAtMs: hints.localSource.stats.mtimeMs,
+    };
+  }
   const canonicalTarget = canonicalRemotePath(target);
   if (canonicalTarget.kind === "root") {
     throw new DomainError("unexpected", "The canonical put target was invalid.");
@@ -168,7 +188,17 @@ export async function runPut(
   }
 
   if (options.dryRun) {
-    await assertWithinStorageLimit(local.size, dependencies.client);
+    if (hints.maxFileBytes !== undefined) {
+      if (local.size > hints.maxFileBytes) {
+        throw new DomainError(
+          "invalid-arguments",
+          "The local upload file exceeds the MYBOX maximum file size.",
+          { code: "FILE_TOO_LARGE" },
+        );
+      }
+    } else {
+      await assertWithinStorageLimit(local.size, dependencies.client);
+    }
     const parent = parseRemotePath(target.parentPath);
     if (parent.kind !== "root") {
       if (options.mkdir) {
@@ -208,6 +238,18 @@ export async function runPut(
     };
   }
 
+  const uploadHints: UploadExecutionHints = {
+    ...(hints.maxFileBytes === undefined ? {} : { maxFileBytes: hints.maxFileBytes }),
+    ...(hints.localSource?.kind === "opened-handle"
+      ? {
+          openedFile: {
+            handle: hints.localSource.handle,
+            stats: hints.localSource.stats,
+          },
+        }
+      : {}),
+  };
+
   const uploaded = await runUpload(
     localPath,
     target.normalized,
@@ -217,6 +259,7 @@ export async function runPut(
     },
     dependencies,
     resolution,
+    uploadHints,
   );
   return {
     action: uploaded.action,

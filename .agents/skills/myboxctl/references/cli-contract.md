@@ -18,7 +18,8 @@
 - 도메인 `error.code`(일부): `PAT_MISSING`, `CONFIG_INVALID`, `LOCAL_FILE_EXISTS`, `RECURSIVE_REQUIRED`,
   `DESTINATION_DIR_MISSING`, `DESTINATION_NOT_DIRECTORY`, `TARGET_IS_DIRECTORY`, `TARGET_IS_FILE`,
   `ROOT_OPERATION_FORBIDDEN`, `REMOTE_NEWER`, `REMOTE_TYPE_CONFLICT`, `FILE_TOO_LARGE`,
-  `REMOTE_CHANGED`, `NAME_CONFLICT`, `MUTATION_UNCONFIRMED`, `CHECKPOINT_*`, `RESUME_*`.
+  `REMOTE_CHANGED`, `NAME_CONFLICT`, `MUTATION_UNCONFIRMED`, `CHECKPOINT_*`, `RESUME_*`, `STDIN_IS_TTY`,
+  `STDIN_INTERRUPTED`.
 
 | Exit | 의미                                                |
 | ---: | --------------------------------------------------- |
@@ -62,6 +63,7 @@ file 또는 folder 하나를 반환한다. `/`는 root folder다. 부재는 exit
   conflict다. content hash는 비교하지 않는다. `--force`는 파일 overwrite를 강제한다.
 - local directory에는 `--recursive`가 필수다. 기존 remote tree와 병합하지 않고, folder upload와
   `--force`를 함께 쓸 수 없다.
+- `<local-path>`가 `-`이면 stdin을 OS 임시 파일(`0600`)에 spool해 정확한 `<remote-file>`(생략·`/`·trailing `/`·TTY·`--recursive` 불가)에 업로드한다.
 - `--checkpoint <file>`(신규 생성)과 `--resume <file>`(재개)은 `upload --recursive` 전용 상호 배타
   옵션이다. 완료 entry 재검증 후 skip하며, `inFlight` 불확실 시 `RESUME_UNCERTAIN`(exit 6)으로
   중단하고 실패 envelope에 `resumeCheckpointPath`를 남긴다. 성공 시 checkpoint를 삭제한다.

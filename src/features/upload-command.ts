@@ -2,11 +2,12 @@ import type { Stats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 
-import { DomainError } from "../errors.ts";
+import { DomainError, redactSensitiveText } from "../errors.ts";
+import { assertStdinNotTty, measureStdin, spoolStdinToTempFile } from "../local/stdin-spool.ts";
 import { parseRemoteDestination } from "../remote/destination.ts";
-import { canonicalRemotePath } from "../remote/path.ts";
+import { canonicalRemotePath, parseRemotePath } from "../remote/path.ts";
 import { runEnsureDir, verifyDirectoryCreatable } from "./ensure-dir.ts";
-import { type PutData, runPut } from "./put/command.ts";
+import { type PutData, type PutResult, runPut } from "./put/command.ts";
 import { type RecursiveUploadResult, runRecursiveUpload } from "./recursive-upload.ts";
 import type { UploadDependencies } from "./upload.ts";
 
@@ -100,6 +101,160 @@ export async function resolveUploadDestination(
   return canonicalRemotePath(destination.path).normalized;
 }
 
+function formatPutResult(result: PutResult): UploadCommandResult {
+  if (result.action === "planned") {
+    return {
+      action: "planned",
+      data: {
+        path: result.data.path,
+        resourceId: result.data.resourceId,
+        modifiedAt: result.data.modifiedAt,
+        reason: result.data.reason,
+        sizeBytes: result.data.size,
+        dryRun: true,
+        plannedAction: result.data.plannedAction,
+      },
+    };
+  }
+  return {
+    action: result.action,
+    data: {
+      path: result.data.path,
+      resourceId: result.data.resourceId,
+      modifiedAt: result.data.modifiedAt,
+      reason: result.data.reason,
+      sizeBytes: result.data.size,
+    },
+  };
+}
+
+async function runStdinUpload(
+  remoteDestination: string | undefined,
+  options: UploadCommandOptions,
+  dependencies: UploadDependencies,
+): Promise<UploadCommandResult> {
+  if (options.recursive) {
+    throw new DomainError("invalid-arguments", "Stdin upload cannot be combined with --recursive.");
+  }
+  if (options.checkpoint !== undefined || options.resume !== undefined) {
+    throw new DomainError(
+      "invalid-arguments",
+      "--checkpoint and --resume require a directory source with --recursive.",
+    );
+  }
+  if (remoteDestination === undefined) {
+    throw new DomainError(
+      "invalid-arguments",
+      "Stdin upload requires an explicit remote file destination.",
+    );
+  }
+
+  const destination = parseRemoteDestination(remoteDestination);
+  if (destination.path.kind === "root") {
+    throw new DomainError(
+      "invalid-arguments",
+      "A file cannot be uploaded to the remote root path.",
+      { code: "ROOT_OPERATION_FORBIDDEN" },
+    );
+  }
+  if (destination.directoryIntent) {
+    throw new DomainError(
+      "invalid-arguments",
+      "Stdin upload requires an exact remote file path without a trailing /.",
+    );
+  }
+
+  assertStdinNotTty(dependencies.stdin);
+
+  const storage = await dependencies.client.getStorage();
+  const target = destination.path;
+  const parent = parseRemotePath(target.parentPath);
+
+  if (parent.kind !== "root") {
+    if (options.mkdir) {
+      await verifyDirectoryCreatable(parent.normalized, dependencies.resolver);
+    } else {
+      const parentResolution = await dependencies.resolver.resolveCanonical(parent);
+      if (parentResolution.kind === "absent") {
+        throw new DomainError(
+          "not-found",
+          `The remote parent directory was not found: ${parent.normalized}.`,
+          { code: "DESTINATION_DIR_MISSING" },
+        );
+      }
+      if (
+        parentResolution.kind === "found" &&
+        parentResolution.resource.type.toLowerCase() !== "folder"
+      ) {
+        throw new DomainError(
+          "conflict",
+          `The remote upload parent is not a directory: ${parent.normalized}.`,
+          { code: "DESTINATION_NOT_DIRECTORY" },
+        );
+      }
+    }
+  }
+
+  const preflightTarget = await dependencies.resolver.resolveForMutation(target);
+  if (
+    preflightTarget.kind === "found" &&
+    preflightTarget.resource.type.toLowerCase() === "folder"
+  ) {
+    throw new DomainError(
+      "conflict",
+      `A remote directory already exists at ${target.normalized}.`,
+      { code: "TARGET_IS_DIRECTORY" },
+    );
+  }
+
+  if (options.dryRun) {
+    const measured = await measureStdin({
+      maxFileBytes: storage.maxFileBytes,
+      ...(dependencies.stdin === undefined ? {} : { stdin: dependencies.stdin }),
+      ...(dependencies.signal === undefined ? {} : { signal: dependencies.signal }),
+      ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+    });
+    return formatPutResult(
+      await runPut("-", target.normalized, options, dependencies, {
+        maxFileBytes: storage.maxFileBytes,
+        localSource: { kind: "measured", ...measured },
+      }),
+    );
+  }
+
+  const spooled = await spoolStdinToTempFile({
+    maxFileBytes: storage.maxFileBytes,
+    ...(dependencies.stdin === undefined ? {} : { stdin: dependencies.stdin }),
+    ...(dependencies.tempDir === undefined ? {} : { tempDir: dependencies.tempDir }),
+    ...(dependencies.signal === undefined ? {} : { signal: dependencies.signal }),
+    ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+    ...(dependencies.eventSink === undefined ? {} : { eventSink: dependencies.eventSink }),
+  });
+
+  try {
+    return formatPutResult(
+      await runPut("-", target.normalized, options, dependencies, {
+        maxFileBytes: storage.maxFileBytes,
+        localSource: { kind: "opened-handle", handle: spooled.handle, stats: spooled.stats },
+      }),
+    );
+  } finally {
+    try {
+      await spooled.cleanup();
+    } catch (cleanupError) {
+      const code = redactSensitiveText(
+        (cleanupError as NodeJS.ErrnoException | undefined)?.code ?? "UNKNOWN",
+      );
+      dependencies.eventSink?.emit({
+        type: "event",
+        level: "warning",
+        event: "upload.spool-cleanup-failed",
+        data: { code },
+      });
+    }
+  }
+}
+
 export async function runUploadCommand(
   localPath: string,
   remoteDestination: string | undefined,
@@ -111,6 +266,9 @@ export async function runUploadCommand(
       "invalid-arguments",
       "--dry-run cannot be combined with --checkpoint or --resume.",
     );
+  }
+  if (localPath === "-") {
+    return runStdinUpload(remoteDestination, options, dependencies);
   }
   let stats: Stats;
   try {
@@ -145,30 +303,7 @@ export async function runUploadCommand(
     dependencies,
   );
   const result = await runPut(localPath, target, options, dependencies);
-  if (result.action === "planned") {
-    return {
-      action: "planned",
-      data: {
-        path: result.data.path,
-        resourceId: result.data.resourceId,
-        modifiedAt: result.data.modifiedAt,
-        reason: result.data.reason,
-        sizeBytes: result.data.size,
-        dryRun: true,
-        plannedAction: result.data.plannedAction,
-      },
-    };
-  }
-  return {
-    action: result.action,
-    data: {
-      path: result.data.path,
-      resourceId: result.data.resourceId,
-      modifiedAt: result.data.modifiedAt,
-      reason: result.data.reason,
-      sizeBytes: result.data.size,
-    },
-  };
+  return formatPutResult(result);
 }
 
 export const uploadCommand = runUploadCommand;

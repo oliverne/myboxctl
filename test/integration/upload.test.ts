@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -37,10 +37,18 @@ let filePath = "";
 
 async function runCli(
   args: string[],
+  stdin?: Uint8Array | string,
+  envOverrides?: Record<string, string>,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const subprocess = Bun.spawn(["bun", "run", "src/cli.ts", ...args], {
     cwd: process.cwd(),
-    env: process.env,
+    env: envOverrides ? { ...process.env, ...envOverrides } : process.env,
+    stdin:
+      stdin === undefined
+        ? "ignore"
+        : typeof stdin === "string"
+          ? new TextEncoder().encode(stdin)
+          : stdin,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -176,5 +184,39 @@ describeIntegration("MYBOX upload acceptance", () => {
       action: "overwritten",
       data: { path: filePath, sizeBytes: 7, reason: "forced" },
     });
+  });
+
+  test("uploads a small stdin stream to an exact remote path and cleans up", async () => {
+    const stdinRemotePath = joinRemotePath(folderPath, "stdin-sample.txt");
+    const spoolTempDir = join(localDirectory, "stdin-spool-tmp");
+    const downloadedCopy = join(localDirectory, "stdin-downloaded.txt");
+    await mkdir(spoolTempDir, { recursive: true });
+
+    let uploadedId: string | undefined;
+    try {
+      const uploaded = await runCli(
+        ["upload", "-", stdinRemotePath, "--mkdir", "--json"],
+        "stdin-live-content\n",
+        { TMPDIR: spoolTempDir, TEMP: spoolTempDir, TMP: spoolTempDir },
+      );
+      expect(uploaded.exitCode).toBe(0);
+      const parsed = parseOutput(uploaded.stdout);
+      expect(parsed).toMatchObject({
+        ok: true,
+        action: "uploaded",
+        data: { path: stdinRemotePath, sizeBytes: 19 },
+      });
+      expect(typeof parsed.data?.resourceId).toBe("string");
+      uploadedId = parsed.data?.resourceId as string;
+      expect(await readdir(spoolTempDir)).toEqual([]);
+
+      const downloaded = await runCli(["download", stdinRemotePath, downloadedCopy, "--json"]);
+      expect(downloaded.exitCode).toBe(0);
+      expect(await readFile(downloadedCopy, "utf8")).toBe("stdin-live-content\n");
+    } finally {
+      if (typeof uploadedId === "string") {
+        await deleteForCleanup(stdinRemotePath, uploadedId);
+      }
+    }
   });
 });
