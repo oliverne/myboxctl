@@ -5,8 +5,8 @@
 
 ## 상태와 진입 조건
 
-- 상태: `in_progress`
-- 활성 phase: `Phase 21 stdin Upload`
+- 상태: `complete`
+- 활성 phase: 없음
 - Phase 20 완료 후 시작한다.
 - 구현을 시작할 때 `docs/PROGRESS.md`에서 Phase 21만 `in_progress`로 변경한다.
 - MYBOX upload reservation의 정확한 `fileSize`와 기존 seek 가능한 file-handle 계약을 유지한다.

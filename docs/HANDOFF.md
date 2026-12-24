@@ -2,24 +2,23 @@
 
 ## 인수 목적
 
-**Phase 21**(`stdin Upload`) 로컬 구현, 단위/HTTP/CLI/Node launcher 테스트, 로컬 macOS
-`local-transfer-contract` 대체 검증, 실제 MYBOX stdin 단독 live acceptance 및 `v0.6.0` 릴리스
-노트 준비를 완료했다. push 후 Ubuntu/Windows CI 확인이 남았으며, 전체 phase 상태와 상세 검증 수치는
-[`PROGRESS.md`](PROGRESS.md)가 소유한다.
+Phase 00–21 및 **Phase 23–26** 구현과 **`v0.6.0` 배포**를 완료했다. 미구현 Phase 22는 보류
+상태이며, 전체 phase 상태와 상세 검증 수치는 [`PROGRESS.md`](PROGRESS.md)가 소유한다.
 
 ## 현재 상태
 
 - 작업 경로: `/Users/oliverne/Projects/myboxctl`
-- 작업 브랜치: `main` (`98a9091` 기준 `v0.5.0` 배포 완료)
-- Phase 00–20, 23–26: `complete`
-- Phase 21: `in_progress` (로컬 검증·macOS 대체 검증·live stdin acceptance·`v0.6.0` 노트 준비 완료, Ubuntu/Windows CI 대기)
+- 작업 브랜치: `main` (`ea8f1e8` 기준 `v0.6.0` 배포 완료)
+- Phase 00–21, 23–26: `complete`
 - Phase 22: `pending` (보류)
-- 현재 npm `latest`: `@oliverne/myboxctl@0.5.0` (tag `v0.5.0` → `98a9091`; `publish-npm.yml` run
-  `51066704786`, `slsa.dev/provenance/v1`·GitHub Release `v0.5.0`·설치 smoke 확인 완료; CI run
-  `51060732971` Ubuntu 24.04/Windows 통과, `macos-latest`는 러너 용량 대기 타임아웃으로 스킵)
-- 최신 로컬 검증(Phase 21 구현 기준): `bun run format`, `bun run check` 429 pass / 59 skip(opt-in
-  live/probe) / 0 fail, 로컬 macOS `local-transfer-contract` 129 pass / 0 fail, `verify:release-notes -- --tag v0.6.0` 통과,
-  `git diff --check` 통과; live stdin acceptance(`upload.test.ts` `-t "uploads a small stdin stream"`) 1 pass(64.85s)
+- 현재 npm `latest`: `@oliverne/myboxctl@0.6.0` (tag `v0.6.0` → `ea8f1e8`; `publish-npm.yml` run
+  `51608348965` `publish` 52s·`release` 9s `success`, `slsa.dev/provenance/v1`·GitHub Release
+  `v0.6.0`·설치 smoke 확인 완료; CI run `51607404147` Ubuntu 24.04/Windows 통과, `macos-latest`는
+  로컬 macOS `local-transfer-contract` 129 pass로 대체)
+- 최신 로컬 검증(Phase 21 완료 기준): `bun run format`, `bun run check` 429 pass / 59 skip(opt-in
+  live/probe) / 0 fail, 로컬 macOS `local-transfer-contract` 129 pass / 0 fail,
+  `verify:release-notes -- --tag v0.6.0` 통과, `git diff --check` 통과; live stdin acceptance
+  (`upload.test.ts` `-t "uploads a small stdin stream"`) 1 pass(64.85s)
 
 ## 구현된 현재 계약
 
@@ -45,10 +44,8 @@ canonical command는 `status`, `list`(`ls`), `info`, `mkdir`, `upload`, `downloa
 
 ## 계획된 후속 로드맵
 
-1. **Phase 21** ([`phases/21-stdin-upload.md`](phases/21-stdin-upload.md)): 커밋·푸시 후 Ubuntu/Windows CI
-   확인 뒤 `complete` 전환 및 `v0.6.0` OIDC 배포.
-2. _(보류)_ **Phase 22** ([`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)): 별도 요청 시 재개.
-3. 필요 시 `docs/releases/vX.Y.Z.md` 작성 후 OIDC npm 배포 및 GitHub Release 생성(별도 승인 필요).
+1. _(보류)_ **Phase 22** ([`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md)): 별도 요청 시 재개.
+2. 필요 시 `docs/releases/vX.Y.Z.md` 작성 후 OIDC npm 배포 및 GitHub Release 생성(별도 승인 필요).
 
 ## 검증과 안전 경계
 
@@ -76,4 +73,4 @@ bun install --frozen-lockfile
 bun run check
 ```
 
-다음 세션에서는 보류된 [`phases/21-stdin-upload.md`](phases/21-stdin-upload.md) / [`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md) 또는 릴리스 준비 중 요청된 작업을 진행한다.
+다음 세션에서는 보류된 [`phases/22-homebrew-tap.md`](phases/22-homebrew-tap.md) 또는 후속 개선·릴리스 준비 중 요청된 작업을 진행한다.
